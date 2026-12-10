@@ -34,6 +34,10 @@
 #include "pingus/global_event.hpp"
 #include "pingus/globals.hpp"
 
+#ifdef __3DS__
+#  include "n3ds/n3ds.hpp"
+#endif
+
 namespace pingus {
 
 namespace {
@@ -86,6 +90,8 @@ ScreenManager::ScreenManager(pingus::input::Manager& arg_input_manager,
   cursor(),
   screens(),
   mouse_pos(),
+  m_have_mouse_pos(false),
+  m_pointer_screen(),
   record_input(false),
   playback_input(false)
 {
@@ -182,11 +188,29 @@ ScreenManager::update(float delta, std::vector<pingus::input::Event> const& even
   if (!last_screen)
     return;
 
+  // tell a screen that just became current where the pointer is
+  if (m_have_mouse_pos && m_pointer_screen.lock() != last_screen)
+  {
+    m_pointer_screen = last_screen;
+    last_screen->update_input(pingus::input::makePointerEvent(STANDARD_POINTER,
+                                                              static_cast<float>(mouse_pos.x()),
+                                                              static_cast<float>(mouse_pos.y())));
+    if (last_screen != get_current_screen())
+    {
+      fade_over(last_screen, get_current_screen());
+      return;
+    }
+  }
+
   for(std::vector<pingus::input::Event>::const_iterator i = events.begin(); i != events.end(); ++i)
   {
     if (i->type == pingus::input::POINTER_EVENT_TYPE && i->pointer.name == STANDARD_POINTER)
+    {
       mouse_pos = Vector2i(static_cast<int>(i->pointer.x),
                            static_cast<int>(i->pointer.y));
+      m_have_mouse_pos = true;
+      m_pointer_screen = last_screen;
+    }
 
     last_screen->update_input(*i);
 
@@ -214,7 +238,20 @@ ScreenManager::update(float delta, std::vector<pingus::input::Event> const& even
 
   // Draw the mouse pointer
   if (globals::software_cursor)
+  {
+#ifdef __3DS__
+    // the cursor also shows on the zoomed bottom screen in a level; in 3D
+    // it floats just behind the screen plane
+    n3ds::world_begin();
+    n3ds::cursor_begin();
+    n3ds::set_depth_z(100.0f);
     cursor.render(mouse_pos.x(), mouse_pos.y(), *Display::get_framebuffer());
+    n3ds::cursor_end();
+    n3ds::world_end();
+#else
+    cursor.render(mouse_pos.x(), mouse_pos.y(), *Display::get_framebuffer());
+#endif
+  }
 
   // Draw FPS Counter
   if (globals::print_fps)

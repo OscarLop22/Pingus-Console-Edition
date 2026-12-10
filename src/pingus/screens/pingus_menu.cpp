@@ -27,10 +27,15 @@
 #include "pingus/screens/credits.hpp"
 #include "pingus/screens/level_menu.hpp"
 #include "pingus/screens/option_menu.hpp"
+#include "pingus/screens/split_screen.hpp"
 #include "pingus/screens/start_screen.hpp"
 #include "pingus/screens/story_screen.hpp"
 #include "pingus/worldmap/worldmap_screen.hpp"
 #include "pingus/stat_manager.hpp"
+
+#ifdef __3DS__
+#  include "n3ds/n3ds.hpp"
+#endif
 
 namespace pingus {
 
@@ -45,41 +50,43 @@ PingusMenu::PingusMenu() :
   quit_button(),
   editor_button(),
   contrib_button(),
-  options_button()
+  options_button(),
+  m_split(false)
 {
   is_init = false;
+
+#ifdef __3DS__
+  m_split = n3ds::split_screen_available();
+#endif
 
   Size size_(Display::get_width(), Display::get_height());
 
   start_button = gui_manager->create<MenuButton>(
-    this, Vector2i(size_.width()/2 - 125,
-                   size_.height()/2 - 20),
+    this, Vector2i(0, 0),
     _("Story"),
     _("..:: Start the game ::.."));
 
   editor_button = gui_manager->create<MenuButton>(
-    this, Vector2i(size_.width()/2 + 125,
-                   size_.height()/2 - 20),
+    this, Vector2i(0, 0),
     _("Editor"),
     _("..:: Create your own levels ::.."));
 
   options_button = gui_manager->create<MenuButton>(
-    this, Vector2i(size_.width()/2 + 125,
-                   size_.height()/2 + 50),
+    this, Vector2i(0, 0),
     _("Options"),
     _("..:: Configure the game ::.."));
 
   contrib_button = gui_manager->create<MenuButton>(
-    this, Vector2i(size_.width()/2 - 125,
-                   size_.height()/2 + 50),
+    this, Vector2i(0, 0),
     _("Levelsets"),
     _("..:: Play User Built levels ::.."));
 
   quit_button = gui_manager->create<MenuButton>(
-    this, Vector2i(size_.width()/2,
-                   size_.height()/2 + 120),
+    this, Vector2i(0, 0),
     _("Exit"),
     _("..:: Bye, bye ::.."));
+
+  layout_buttons(size_);
 
   logo = Sprite("core/misc/logo");
 
@@ -139,8 +146,73 @@ PingusMenu::on_escape_press()
 }
 
 void
+PingusMenu::layout_buttons(Size const& size_)
+{
+  if (m_split)
+  {
+    // the bottom screen: a 640x480 area centered below the screen
+    int const cx = size_.width() / 2;
+    int const cy = size_.height() + 240;
+    start_button->set_pos(cx - 140, cy - 125);
+    editor_button->set_pos(cx + 140, cy - 125);
+    contrib_button->set_pos(cx - 140, cy);
+    options_button->set_pos(cx + 140, cy);
+    quit_button->set_pos(cx, cy + 125);
+    return;
+  }
+
+  start_button->set_pos(size_.width()/2 - 125,
+                        size_.height()/2 - 20);
+
+  editor_button->set_pos(size_.width()/2 + 125,
+                         size_.height()/2 - 20);
+
+  contrib_button->set_pos(size_.width()/2 - 125,
+                          size_.height()/2 + 50);
+
+  options_button->set_pos(size_.width()/2 + 125,
+                          size_.height()/2 + 50);
+
+  quit_button->set_pos(size_.width()/2,
+                       size_.height()/2 + 120);
+}
+
+void
 PingusMenu::draw_background(DrawingContext& gc)
 {
+  if (m_split)
+  {
+    // top screen: background (behind the screen plane in 3D), logo,
+    // version and license
+    draw_depth_begin(gc);
+    background->draw(gc);
+    draw_depth_end(gc);
+
+    gc.draw(logo, Vector2i((gc.get_width()/2) - (logo.get_width()/2), 40));
+
+    gc.print_left(pingus::fonts::pingus_small, Vector2i(gc.get_width()/2 - 400 + 25, gc.get_height() - 150),
+                  "Pingus " PROJECT_VERSION " - Copyright (C) 1998-2011 Ingo Ruhnke <grumbel@gmail.com>\n"
+                  "See the file AUTHORS for a complete list of contributors.\n"
+                  "Pingus comes with ABSOLUTELY NO WARRANTY. This is free software, and you are\n"
+                  "welcome to redistribute it under certain conditions; see the file COPYING for details.\n");
+
+    // bottom screen: the same background below the screen, the buttons
+    // (drawn by the GUI manager) and the hint of the selected one
+    gc.push_modelview();
+    gc.translate(0, gc.get_height());
+    draw_depth_begin(gc);
+    background->draw(gc);
+    draw_depth_end(gc);
+    if (!hint.empty())
+    {
+      gc.print_center(pingus::fonts::pingus_small,
+                      Vector2i(gc.get_width() / 2, 480 - pingus::fonts::pingus_small.get_height() - 12),
+                      hint);
+    }
+    gc.pop_modelview();
+    return;
+  }
+
   background->draw(gc);
 
   gc.draw(logo, Vector2i((gc.get_width()/2) - (logo.get_width()/2),
@@ -258,21 +330,7 @@ PingusMenu::resize(Size const& size_)
 {
   GUIScreen::resize(size_);
   create_background(size);
-
-  start_button->set_pos(size.width()/2 - 125,
-                        size.height()/2 - 20);
-
-  editor_button->set_pos(size.width()/2 + 125,
-                         size.height()/2 - 20);
-
-  contrib_button->set_pos(size.width()/2 - 125,
-                          size.height()/2 + 50);
-
-  options_button->set_pos(size.width()/2 + 125,
-                          size.height()/2 + 50);
-
-  quit_button->set_pos(size.width()/2,
-                       size.height()/2 + 120);
+  layout_buttons(size);
 }
 
 } // namespace pingus

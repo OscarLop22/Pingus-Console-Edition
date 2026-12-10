@@ -18,10 +18,50 @@
 
 #include "pingus/pingus_main.hpp"
 
+#ifdef __3DS__
+#  include "n3ds/n3ds.hpp"
+#endif
+#ifdef __WIIU__
+#  include "wiiu/wiiu.hpp"
+#endif
+#ifdef __vita__
+#  include "vita/vita.hpp"
+#endif
+
 int main(int argc, char** argv)
 {
+#ifdef __3DS__
+  pingus::n3ds::Platform platform(argc, argv);
+  int ret;
+  {
+    pingus::PingusMain app;
+    ret = app.run(platform.argc(), platform.argv());
+  }
+  platform.exited(ret);
+  platform.wait_for_exit();
+  return ret;
+#elif defined(__WIIU__)
+  pingus::wiiu::Platform platform(argc, argv);
+  int ret;
+  {
+    pingus::PingusMain app;
+    ret = app.run(platform.argc(), platform.argv());
+  }
+  platform.exited(ret);
+  return ret;
+#elif defined(__vita__)
+  pingus::vita::Platform platform(argc, argv);
+  int ret;
+  {
+    pingus::PingusMain app;
+    ret = app.run(platform.argc(), platform.argv());
+  }
+  platform.exited(ret);
+  return ret;
+#else
   pingus::PingusMain app;
   return app.run(argc, argv);
+#endif
 }
 
 /* EOF */

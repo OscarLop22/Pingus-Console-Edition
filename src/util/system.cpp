@@ -37,7 +37,9 @@
 #  include <sys/types.h>
 #  include <unistd.h>
 #  include <errno.h>
-#  include <xdg.h>
+#  if !defined(__3DS__) && !defined(__WIIU__) && !defined(__vita__)
+#    include <xdg.h>
+#  endif
 #else /* _WIN32 */
 #  define NOGDI
 #  include <windows.h>
@@ -254,7 +256,7 @@ System::create_dir(std::string const& directory_)
     if(*end == '/') {
       directory.erase(end);
     }
-    log_info("System::create_dir: %1", directory);
+    log_info("System::create_dir: {}", directory);
     if (!std::filesystem::create_directories(directory.c_str()))
     {
       raise_exception(std::runtime_error, "System::create_dir: " << directory << ": " << strerror(errno));
@@ -308,6 +310,15 @@ System::find_userdir()
   }
 
   return tmpstr;
+
+#elif defined(__3DS__)
+  return "sdmc:/3ds/pingus/";
+
+#elif defined(__WIIU__)
+  return "fs:/vol/external01/wiiu/apps/pingus/";
+
+#elif defined(__vita__)
+  return "ux0:data/pingus/";
 
 #elif defined(__APPLE__)
   char* homedir = getenv("HOME");
@@ -729,9 +740,14 @@ System::write_file(std::string const& filename, std::string const& content)
   tmpfile.push_back('\0');
 
   // create a temporary file
+#if defined(__3DS__) || defined(__WIIU__) || defined(__vita__)
+  // no umask() on the 3DS/Wii U/Vita, and the SD card has no permissions anyway
+  int fd = mkstemp(tmpfile.data());
+#else
   mode_t old_mask = umask(S_IRWXO | S_IRWXG);
   int fd = mkstemp(tmpfile.data());
   umask(old_mask);
+#endif
   if (fd < 0)
   {
     raise_exception(std::runtime_error, tmpfile.data() << ": " << strerror(errno));
@@ -748,18 +764,25 @@ System::write_file(std::string const& filename, std::string const& content)
     raise_exception(std::runtime_error, tmpfile.data() << ": " << strerror(errno));
   }
 
+#if defined(__3DS__) || defined(__WIIU__) || defined(__vita__)
+  // the 3DS/Wii U/Vita FS services refuse to rename onto an existing file
+  remove(filename.c_str());
+#endif
+
   // rename the temporary file to it's final location
   if (rename(tmpfile.data(), filename.c_str()) < 0)
   {
     raise_exception(std::runtime_error, tmpfile.data() << ": " << strerror(errno));
   }
 
+#if !defined(__3DS__) && !defined(__WIIU__) && !defined(__vita__)
   // adjust permissions to normal default permissions, as mkstemp
   // might not honor umask
   if (chmod(filename.c_str(), ~old_mask & 0666) < 0)
   {
     raise_exception(std::runtime_error, tmpfile.data() << ": " << strerror(errno));
   }
+#endif
 #endif
 }
 

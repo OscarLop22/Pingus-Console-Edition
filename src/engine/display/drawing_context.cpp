@@ -26,6 +26,10 @@
 #include "engine/display/framebuffer.hpp"
 #include "engine/display/sprite.hpp"
 
+#ifdef __3DS__
+#  include "n3ds/n3ds.hpp"
+#endif
+
 namespace pingus {
 
 struct DrawingRequestsSorter
@@ -74,6 +78,27 @@ public:
 
   void render(Framebuffer& fb, geom::irect const& rect) override {
     sprite.render(pos.x() + rect.left(), pos.y() + rect.top(), fb);
+  }
+};
+
+class SpriteRegionDrawingRequest : public DrawingRequest
+{
+private:
+  Sprite sprite;
+  geom::irect src;
+  geom::irect dst;
+
+public:
+  SpriteRegionDrawingRequest(Sprite const& sprite_, geom::irect const& src_, geom::irect const& dst_, float z_)
+    : DrawingRequest(dst_.topleft(), z_),
+      sprite(sprite_),
+      src(src_),
+      dst(dst_)
+  {
+  }
+
+  void render(Framebuffer& fb, geom::irect const& rect) override {
+    sprite.render_region(src, geom::irect(geom::ipoint(dst.left() + rect.left(), dst.top() + rect.top()), dst.size()), fb);
   }
 };
 
@@ -220,6 +245,9 @@ DrawingContext::render(Framebuffer& fb, geom::irect const& parent_rect)
   for(DrawingRequests::iterator i = drawingrequests.begin(); i != drawingrequests.end(); ++i)
   {
     //log_info("{}", this << ": " << (*i)->z_index());
+#ifdef __3DS__
+    n3ds::set_depth_z((*i)->z_index()); // stereoscopic depth of world draw calls
+#endif
     (*i)->render(fb, this_rect); // FIXME: Should we clip size against parent rect?
   }
 
@@ -247,6 +275,15 @@ void
 DrawingContext::draw(DrawingContext& dc, float z)
 {
   draw(new DrawingContextDrawingRequest(dc, z));
+}
+
+void
+DrawingContext::draw_region(Sprite const& sprite, geom::irect const& src, geom::irect const& dst, float z)
+{
+  geom::ioffset const& t = translate_stack.back();
+  draw(new SpriteRegionDrawingRequest(sprite, src,
+                                      geom::irect(geom::ipoint(dst.left() + t.x(), dst.top() + t.y()), dst.size()),
+                                      z));
 }
 
 void

@@ -57,6 +57,15 @@ public:
 
   void resize(Size const& size) override;
 
+  /** 3DS: the levelset list is split over both screens (see
+      n3ds::BottomMode::SPLIT); the level list keeps the normal layout. */
+  bool split_active() const;
+
+private:
+  void layout();
+
+  bool m_split;
+
 private:
   LevelMenu (LevelMenu const&);
   LevelMenu& operator= (LevelMenu const&);

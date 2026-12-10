@@ -86,6 +86,12 @@ SurfaceBackground::SurfaceBackground(ReaderMapping const& reader) :
         surface = surface.convert_to_rgb();
       }
     }
+    else if (color.a != 0)
+    {
+      // load_surface() results are shared (cached), and fill() below
+      // modifies the surface (it does nothing for color.a == 0)
+      surface = surface.clone();
+    }
 
     surface.fill(color);
 

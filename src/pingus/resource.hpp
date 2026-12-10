@@ -40,12 +40,16 @@ public:
   static SpriteDescription* load_sprite_desc(std::string const& res_name);
 
   static Surface       load_surface(std::string const& res_name);
+  /** The result may be shared with other callers (cached): clone() it
+      before modifying it. */
   static Surface       load_surface(ResDescriptor const&);
 
   /** Load a font with res_name from datafile */
   static Font          load_font(std::string const& res_name);
 
 private:
+  static Surface       load_surface_uncached(ResDescriptor const&);
+
   Resource (Resource const&);
   Resource& operator= (Resource const&);
 };

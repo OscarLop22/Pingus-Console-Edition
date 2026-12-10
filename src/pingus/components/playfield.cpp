@@ -16,6 +16,8 @@
 
 #include "pingus/components/playfield.hpp"
 
+#include <logmich/log.hpp>
+
 #include "engine/display/display.hpp"
 #include "pingus/globals.hpp"
 #include "pingus/pingu.hpp"
@@ -25,6 +27,7 @@
 #include "pingus/world.hpp"
 
 namespace pingus {
+
 
 Playfield::Playfield(Server* server_, GameSession* session_, Rect const& rect_) :
   RectComponent(rect_),
@@ -39,9 +42,16 @@ Playfield::Playfield(Server* server_, GameSession* session_, Rect const& rect_) 
   capture_rectangle(session),
   clipping_rectangles(),
   mouse_pos(),
+  m_mouse_valid(false),
+  m_autoscrolling(false),
+  m_autoscroll_logs(0),
+  m_scroll_logs(0),
   old_state_pos()
 {
   mouse_scrolling    = false;
+
+  // the game world: still clickable from the 3DS's zoomed touch screen
+  set_world_component(true);
 
   state.set_limit(Rect(geom::ipoint(0, 0),
                        Size(server->get_world()->get_width(),
@@ -69,7 +79,7 @@ Playfield::draw(DrawingContext& gc)
 
   state.pop(*scene_context);
 
-  gc.draw(new SceneContextDrawingRequest(scene_context.get(), Vector2i(0,0), -10000));
+  gc.draw(new WorldSceneDrawingRequest(scene_context.get(), Vector2i(0,0), -10000));
 
   gc.push_modelview();
   gc.translate(rect.left(), rect.top());
@@ -141,9 +151,25 @@ Playfield::update(float delta)
     }
   }
 
-  if (globals::auto_scrolling && (Display::is_fullscreen() || Display::has_grab()))
+  // Not before the pointer was seen here: until then mouse_pos is the
+  // initial (0, 0), which would scroll to the top left on its own (the
+  // pointer may still be where the previous screen had it, outside the
+  // playfield, e.g. on the 3DS touch screen area of the level's start
+  // screen).
+  if (globals::auto_scrolling && m_mouse_valid && (Display::is_fullscreen() || Display::has_grab()))
   {
     scroll_speed = static_cast<int>(800 * delta);
+
+    bool const at_edge = mouse_pos.x() < 10 || mouse_pos.x() > Display::get_width() - 10 ||
+                         mouse_pos.y() < 10 || mouse_pos.y() > Display::get_height() - 10;
+    if (at_edge && !m_autoscrolling && m_autoscroll_logs < 5)
+    {
+      m_autoscroll_logs += 1;
+      log_info("playfield: auto-scroll, pointer {},{} in the playfield {},{} {}x{} (screen {}x{})",
+               mouse_pos.x(), mouse_pos.y(), rect.left(), rect.top(), rect.width(), rect.height(),
+               Display::get_width(), Display::get_height());
+    }
+    m_autoscrolling = at_edge;
 
     if (mouse_pos.x() < 10)
     {
@@ -232,6 +258,11 @@ Playfield::on_pointer_move (int x, int y)
 
   // FIXME: useless stuff, but currently the controller doesn't have a state
   mouse_pos = Vector2i(x, y);
+  if (!m_mouse_valid)
+  {
+    m_mouse_valid = true;
+    log_info("playfield: first pointer position {},{}", x, y);
+  }
 
   if (globals::developer_mode)
   { // Some fun stuff that lets you draw directly on the level
@@ -281,6 +312,11 @@ Playfield::set_viewpoint(int x, int y)
 void
 Playfield::scroll (int x, int y)
 {
+  if ((x != 0 || y != 0) && m_scroll_logs < 3)
+  {
+    m_scroll_logs += 1;
+    log_info("playfield: scroller moves the camera by {},{}", x, y);
+  }
   state.set_pos(state.get_pos() + geom::ioffset(x, y));
 }
 

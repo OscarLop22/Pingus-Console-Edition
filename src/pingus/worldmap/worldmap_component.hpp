@@ -46,8 +46,28 @@ public:
 
   bool is_at (int, int) override { return true; }
 
+  /** 3DS: the camera view is this big instead of the screen: 4:3 like
+      the touch screen, which shows it at 0.5 scale. */
+  static constexpr int k3DSViewWidth = 640;
+  static constexpr int k3DSViewHeight = 480;
+
+  /** 3DS: the top screen shows this much of the worldmap around the pingu
+      (0.25 scale), or the whole worldmap if it is smaller. */
+  static constexpr int k3DSTopViewWidth = 1600;
+  static constexpr int k3DSTopViewHeight = 960;
+
+  /** The area the camera view covers (screen or 3DS view size). */
+  static Size view_area();
+
+private:
+  /** Where the worldmap is drawn in view_area(), centered if it's smaller. */
+  Rect view_rect() const;
+
 private:
   std::unique_ptr<SceneContext> scene_context;
+  /** 3DS: the whole worldmap for the top screen, a world scene of its own
+      so it gets stereoscopic depth from its layers. */
+  std::unique_ptr<SceneContext> overview_context;
   WorldmapScreen* worldmap_screen;
   bool m_fast_forward;
 

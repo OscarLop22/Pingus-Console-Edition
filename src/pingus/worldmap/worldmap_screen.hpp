@@ -38,6 +38,8 @@ class WorldmapComponent;
 /** The WorldmapScreen manages the worldmaps and the translation
     between two worldmaps, it also holds the GUI elements that are
     accessible in the Worldmap Screen */
+class WorldmapScreenCloseButton;
+
 class WorldmapScreen : public GUIScreen
 {
 public:
@@ -85,7 +87,7 @@ private:
   std::unique_ptr<Worldmap> worldmap;
   std::unique_ptr<Worldmap> new_worldmap;
 
-  pingus::gui::SurfaceButton* close_button;
+  WorldmapScreenCloseButton* close_button;
   pingus::gui::SurfaceButton* credits_button;
   WorldmapComponent* m_worldmap_component;
 

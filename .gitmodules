@@ -1,0 +1,33 @@
+[submodule "external/tinycmmc"]
+	path = external/tinycmmc
+	url = https://github.com/grumbel/tinycmmc.git
+[submodule "external/uitest"]
+	path = external/uitest
+	url = https://github.com/grumbel/uitest.git
+[submodule "external/argpp"]
+	path = external/argpp
+	url = https://github.com/grumbel/argpp.git
+[submodule "external/geom"]
+	path = external/geom
+	url = https://github.com/grumbel/geomcpp.git
+[submodule "external/logmich"]
+	path = external/logmich
+	url = https://github.com/logmich/logmich.git
+[submodule "external/sexp"]
+	path = external/sexp
+	url = https://github.com/lispparser/sexp-cpp.git
+[submodule "external/prio"]
+	path = external/prio
+	url = https://github.com/grumbel/priocpp.git
+[submodule "external/strut"]
+	path = external/strut
+	url = https://github.com/grumbel/strutcpp.git
+[submodule "external/tinygettext"]
+	path = external/tinygettext
+	url = https://github.com/tinygettext/tinygettext.git
+[submodule "external/xdgcpp"]
+	path = external/xdgcpp
+	url = https://github.com/grumbel/xdgcpp.git
+[submodule "external/wstsound"]
+	path = external/wstsound
+	url = https://github.com/WindstilleTeam/wstsound.git

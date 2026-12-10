@@ -84,6 +84,13 @@ Sprite::render(int x, int y, Framebuffer& fb)
     impl->render(x, y, fb);
 }
 
+void
+Sprite::render_region(geom::irect const& src, geom::irect const& dst, Framebuffer& fb)
+{
+  if (impl.get())
+    impl->render_region(src, dst, fb);
+}
+
 int
 Sprite::get_width() const
 {

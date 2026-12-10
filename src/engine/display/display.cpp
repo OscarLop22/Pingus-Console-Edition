@@ -25,8 +25,13 @@
 
 #include "engine/display/sdl_framebuffer.hpp"
 #include "engine/screen/screen_manager.hpp"
-#include "engine/display/opengl/opengl_framebuffer.hpp"
+#ifdef PINGUS_HAVE_OPENGL
+#  include "engine/display/opengl/opengl_framebuffer.hpp"
+#endif
 #include "engine/display/null_framebuffer.hpp"
+#ifdef __3DS__
+#  include "engine/display/n3ds/n3ds_framebuffer.hpp"
+#endif
 
 namespace pingus {
 
@@ -97,14 +102,27 @@ Display::create_window(FramebufferType framebuffer_type, geom::isize const& size
   switch (framebuffer_type)
   {
     case FramebufferType::OPENGL:
+#ifdef PINGUS_HAVE_OPENGL
       s_framebuffer = std::unique_ptr<Framebuffer>(new OpenGLFramebuffer());
       s_framebuffer->set_video_mode(size, fullscreen, resizable);
       break;
+#else
+      throw std::runtime_error("OpenGL renderer not available in this build");
+#endif
 
     case FramebufferType::NULL_FRAMEBUFFER:
       s_framebuffer = std::unique_ptr<Framebuffer>(new NullFramebuffer());
       s_framebuffer->set_video_mode(size, fullscreen, resizable);
       break;
+
+    case FramebufferType::N3DS:
+#ifdef __3DS__
+      s_framebuffer = std::unique_ptr<Framebuffer>(new N3DSFramebuffer());
+      s_framebuffer->set_video_mode(size, fullscreen, resizable);
+      break;
+#else
+      throw std::runtime_error("3DS renderer not available in this build");
+#endif
 
     case FramebufferType::SDL:
       s_framebuffer = std::unique_ptr<Framebuffer>(new SDLFramebuffer());

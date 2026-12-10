@@ -53,6 +53,12 @@ public:
   virtual void draw_surface(FramebufferSurface const& src, geom::ipoint const& pos) =0;
   virtual void draw_surface(FramebufferSurface const& src, geom::irect const& srcrect, geom::ipoint const& pos) =0;
 
+  /** Draws srcrect of the surface stretched into dstrect. Renderers that
+      can't scale draw it at its normal size at dstrect's top-left. */
+  virtual void draw_surface_scaled(FramebufferSurface const& src, geom::irect const& srcrect, geom::irect const& dstrect) {
+    draw_surface(src, srcrect, dstrect.topleft());
+  }
+
   virtual void draw_line(geom::ipoint const& pos1, geom::ipoint const& pos2, Color const& color) =0;
 
   virtual void draw_rect(geom::irect const& rect, Color const& color) =0;

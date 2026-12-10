@@ -33,6 +33,9 @@ std::string FramebufferType_to_string(FramebufferType type)
     case FramebufferType::OPENGL:
       return "opengl";
 
+    case FramebufferType::N3DS:
+      return "n3ds";
+
     default:
       log_error("unknown FramebufferType: {}", static_cast<int>(type));
       return "sdl";
@@ -52,6 +55,10 @@ FramebufferType FramebufferType_from_string(std::string_view text)
   else if (text == "opengl")
   {
     return FramebufferType::OPENGL;
+  }
+  else if (text == "n3ds")
+  {
+    return FramebufferType::N3DS;
   }
   else
   {

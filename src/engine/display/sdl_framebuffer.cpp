@@ -23,6 +23,16 @@
 
 #include "engine/display/sdl_framebuffer_surface_impl.hpp"
 
+#ifdef __3DS__
+#  include "n3ds/n3ds.hpp"
+#endif
+#ifdef __WIIU__
+#  include "wiiu/wiiu.hpp"
+#endif
+#ifdef __vita__
+#  include "vita/vita.hpp"
+#endif
+
 namespace pingus {
 
 namespace {
@@ -45,6 +55,9 @@ SDLFramebuffer::SDLFramebuffer() :
   m_window(nullptr),
   m_renderer(nullptr),
   cliprect_stack()
+#if defined(__3DS__) || defined(__WIIU__) || defined(__vita__)
+  , m_logical_size()
+#endif
 {
 }
 
@@ -57,6 +70,9 @@ SDLFramebuffer::~SDLFramebuffer()
 FramebufferSurface
 SDLFramebuffer::create_surface(Surface const& surface)
 {
+#ifdef __vita__
+  vita::ScopedLoad const timer(vita::Load::TEXTURE);
+#endif
   return FramebufferSurface(new SDLFramebufferSurfaceImpl(m_renderer, surface.get_surface()));
 }
 
@@ -176,6 +192,15 @@ void
 SDLFramebuffer::flip()
 {
   SDL_RenderPresent(m_renderer);
+#ifdef __3DS__
+  n3ds::frame();
+#endif
+#ifdef __WIIU__
+  wiiu::frame();
+#endif
+#ifdef __vita__
+  vita::frame();
+#endif
 }
 
 void
@@ -187,6 +212,9 @@ SDLFramebuffer::update_rects(std::vector<geom::irect> const& rects)
 geom::isize
 SDLFramebuffer::get_size() const
 {
+#if defined(__3DS__) || defined(__WIIU__) || defined(__vita__)
+  return m_logical_size;
+#endif
   int w;
   int h;
   SDL_GetWindowSize(m_window, &w, &h);
@@ -196,6 +224,159 @@ SDLFramebuffer::get_size() const
 void
 SDLFramebuffer::set_video_mode(geom::isize const& size, bool fullscreen, bool resizable)
 {
+#ifdef __3DS__
+  // The window always covers the whole top screen (400x240), there is no
+  // windowed mode and no GPU renderer in SDL2 for the 3DS: render with the
+  // software renderer at the requested logical size and let SDL scale it.
+  m_logical_size = size;
+
+  if (!m_window)
+  {
+    m_window = SDL_CreateWindow("Pingus " PROJECT_VERSION,
+                                SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
+                                400, 240, SDL_WINDOW_FULLSCREEN);
+    if (m_window == nullptr)
+    {
+      throw std::runtime_error(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
+    }
+
+    m_renderer = SDL_CreateRenderer(m_window, -1, 0);
+    if (m_renderer == nullptr)
+    {
+      throw std::runtime_error(std::string("SDL_CreateRenderer failed: ") + SDL_GetError());
+    }
+
+    SDL_RendererInfo info;
+    if (SDL_GetRendererInfo(m_renderer, &info) == 0)
+    {
+      int w = 0;
+      int h = 0;
+      SDL_GetRendererOutputSize(m_renderer, &w, &h);
+      log_info("3DS renderer: {}, output {}x{}", info.name, w, h);
+    }
+  }
+
+  if (SDL_RenderSetLogicalSize(m_renderer, size.width(), size.height()) != 0)
+  {
+    log_error("SDL_RenderSetLogicalSize({}x{}) failed: {}", size.width(), size.height(), SDL_GetError());
+  }
+  log_info("3DS logical size: {}x{}", size.width(), size.height());
+  return;
+#endif
+
+#ifdef __WIIU__
+  constexpr int kWiiULogicalWidth = 1280;
+  constexpr int kWiiULogicalHeight = 720;
+
+  // SDL's Wii U driver sets the TV up in the resolution of the system
+  // settings (480p, 720p or 1080p) and draws the window on the TV and,
+  // scaled, on the GamePad. The window has the TV's resolution, the game
+  // always lays itself out at 1280x720 (at 1080p everything was too small,
+  // especially on the GamePad) and the GX2 renderer scales it.
+  (void)size;
+  if (!m_window)
+  {
+    SDL_DisplayMode mode;
+    int width = 1280;
+    int height = 720;
+    if (SDL_GetDesktopDisplayMode(0, &mode) == 0 && mode.w > 0 && mode.h > 0)
+    {
+      width = mode.w;
+      height = mode.h;
+    }
+    else
+    {
+      log_warn("SDL_GetDesktopDisplayMode failed ({}), using 1280x720", SDL_GetError());
+    }
+    m_logical_size = geom::isize(kWiiULogicalWidth, kWiiULogicalHeight);
+
+    m_window = SDL_CreateWindow("Pingus " PROJECT_VERSION,
+                                SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
+                                width, height, SDL_WINDOW_FULLSCREEN);
+    if (m_window == nullptr)
+    {
+      throw std::runtime_error(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
+    }
+
+    m_renderer = SDL_CreateRenderer(m_window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (m_renderer == nullptr)
+    {
+      log_warn("accelerated renderer failed ({}), trying any renderer", SDL_GetError());
+      m_renderer = SDL_CreateRenderer(m_window, -1, 0);
+    }
+    if (m_renderer == nullptr)
+    {
+      throw std::runtime_error(std::string("SDL_CreateRenderer failed: ") + SDL_GetError());
+    }
+
+    if (SDL_RenderSetLogicalSize(m_renderer, kWiiULogicalWidth, kWiiULogicalHeight) != 0)
+    {
+      log_error("SDL_RenderSetLogicalSize({}x{}) failed: {}",
+                kWiiULogicalWidth, kWiiULogicalHeight, SDL_GetError());
+    }
+
+    SDL_RendererInfo info;
+    if (SDL_GetRendererInfo(m_renderer, &info) == 0)
+    {
+      int w = 0;
+      int h = 0;
+      SDL_GetRendererOutputSize(m_renderer, &w, &h);
+      log_info("Wii U renderer: {}, TV {}x{}, logical {}x{}, output {}x{}, max texture {}x{}",
+               info.name, width, height, kWiiULogicalWidth, kWiiULogicalHeight,
+               w, h, info.max_texture_width, info.max_texture_height);
+    }
+  }
+  return;
+#endif
+
+#ifdef __vita__
+  // The PS Vita has a single fixed mode, 960x544. The game lays itself out
+  // at exactly that size, so nothing is scaled; SDL's GXM renderer draws.
+  constexpr int kVitaWidth = 960;
+  constexpr int kVitaHeight = 544;
+
+  (void)size;
+  if (!m_window)
+  {
+    m_logical_size = geom::isize(kVitaWidth, kVitaHeight);
+
+    m_window = SDL_CreateWindow("Pingus " PROJECT_VERSION,
+                                SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
+                                kVitaWidth, kVitaHeight, SDL_WINDOW_FULLSCREEN);
+    if (m_window == nullptr)
+    {
+      throw std::runtime_error(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
+    }
+
+    m_renderer = SDL_CreateRenderer(m_window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (m_renderer == nullptr)
+    {
+      log_warn("accelerated renderer failed ({}), trying any renderer", SDL_GetError());
+      m_renderer = SDL_CreateRenderer(m_window, -1, 0);
+    }
+    if (m_renderer == nullptr)
+    {
+      throw std::runtime_error(std::string("SDL_CreateRenderer failed: ") + SDL_GetError());
+    }
+
+    if (SDL_RenderSetLogicalSize(m_renderer, kVitaWidth, kVitaHeight) != 0)
+    {
+      log_error("SDL_RenderSetLogicalSize({}x{}) failed: {}", kVitaWidth, kVitaHeight, SDL_GetError());
+    }
+
+    SDL_RendererInfo info;
+    if (SDL_GetRendererInfo(m_renderer, &info) == 0)
+    {
+      int w = 0;
+      int h = 0;
+      SDL_GetRendererOutputSize(m_renderer, &w, &h);
+      log_info("Vita renderer: {}, output {}x{}, max texture {}x{}",
+               info.name, w, h, info.max_texture_width, info.max_texture_height);
+    }
+  }
+  return;
+#endif
+
   if (m_window)
   {
     if (!fullscreen)

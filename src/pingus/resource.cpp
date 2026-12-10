@@ -16,6 +16,10 @@
 
 #include "pingus/resource.hpp"
 
+#include <list>
+#include <map>
+#include <utility>
+
 #include <logmich/log.hpp>
 
 #include "engine/display/font_description.hpp"
@@ -28,6 +32,80 @@ namespace pingus {
 
 ResourceManager Resource::resmgr;
 
+namespace {
+
+/** Decoded images from load_surface(). A level uses the same groundpiece
+    many times, and each one used to decode its PNG again. The entries are
+    shared with the callers, which must not modify them (clone() first).
+    Least recently used entries are dropped above kSurfaceCacheBytes. */
+class SurfaceCache
+{
+public:
+  using Key = std::pair<std::string, int>;
+
+  Surface get(Key const& key)
+  {
+    auto it = m_entries.find(key);
+    if (it == m_entries.end())
+      return Surface();
+    m_lru.splice(m_lru.begin(), m_lru, it->second.lru);
+    return it->second.surface;
+  }
+
+  void put(Key const& key, Surface const& surface)
+  {
+    if (!surface)
+      return;
+
+    size_t const bytes = static_cast<size_t>(surface.get_pitch()) *
+                         static_cast<size_t>(surface.get_height());
+    if (bytes > kSurfaceCacheBytes / 4)
+      return; // big backgrounds are used once anyway
+
+    m_lru.push_front(key);
+    m_entries[key] = Entry{ surface, bytes, m_lru.begin() };
+    m_bytes += bytes;
+
+    while (m_bytes > kSurfaceCacheBytes && !m_lru.empty())
+    {
+      auto old = m_entries.find(m_lru.back());
+      m_bytes -= old->second.bytes;
+      m_entries.erase(old);
+      m_lru.pop_back();
+    }
+  }
+
+  void clear()
+  {
+    m_entries.clear();
+    m_lru.clear();
+    m_bytes = 0;
+  }
+
+private:
+#ifdef __3DS__
+  // the Old 3DS has ~41 MiB of heap for everything
+  static constexpr size_t kSurfaceCacheBytes = 6 * 1024 * 1024;
+#else
+  static constexpr size_t kSurfaceCacheBytes = 24 * 1024 * 1024;
+#endif
+
+  struct Entry
+  {
+    Surface surface;
+    size_t bytes;
+    std::list<Key>::iterator lru;
+  };
+
+  std::map<Key, Entry> m_entries;
+  std::list<Key> m_lru;
+  size_t m_bytes = 0;
+};
+
+SurfaceCache g_surface_cache;
+
+} // namespace
+
 void
 Resource::init()
 {
@@ -37,6 +115,7 @@ Resource::init()
 void
 Resource::deinit()
 {
+  g_surface_cache.clear();
 }
 
 SpriteDescription*
@@ -47,6 +126,18 @@ Resource::load_sprite_desc(std::string const& res_name)
 
 Surface
 Resource::load_surface(ResDescriptor const& desc_)
+{
+  SurfaceCache::Key const key(desc_.res_name, static_cast<int>(desc_.modifier));
+  if (Surface cached = g_surface_cache.get(key))
+    return cached;
+
+  Surface surface = load_surface_uncached(desc_);
+  g_surface_cache.put(key, surface);
+  return surface;
+}
+
+Surface
+Resource::load_surface_uncached(ResDescriptor const& desc_)
 {
   SpriteDescription* desc = resmgr.get_sprite_description(desc_.res_name);
   if (desc)

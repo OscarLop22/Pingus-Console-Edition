@@ -25,6 +25,13 @@
 
 #include "engine/display/blitter.hpp"
 
+#ifdef __3DS__
+#  include "n3ds/n3ds.hpp"
+#endif
+#ifdef __vita__
+#  include "vita/vita.hpp"
+#endif
+
 namespace pingus {
 
 class SurfaceImpl
@@ -68,6 +75,12 @@ Surface::Surface(std::shared_ptr<SurfaceImpl> impl_) :
 Surface::Surface(Pathname const& pathname) :
   impl()
 {
+#ifdef __3DS__
+  n3ds::ScopedLoad const timer(n3ds::Load::PNG);
+#endif
+#ifdef __vita__
+  vita::ScopedLoad const timer(vita::Load::PNG);
+#endif
   SDL_Surface* surface = IMG_Load(pathname.get_sys_path().c_str());
   if (!surface)
   {

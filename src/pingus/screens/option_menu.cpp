@@ -16,6 +16,7 @@
 
 #include "pingus/screens/option_menu.hpp"
 
+#include <algorithm>
 #include <functional>
 #include <sstream>
 
@@ -32,7 +33,12 @@
 #include "pingus/fonts.hpp"
 #include "pingus/gettext.h"
 #include "tinygettext/dictionary_manager.hpp"
+#include "pingus/screens/split_screen.hpp"
 #include "util/system.hpp"
+
+#ifdef __3DS__
+#  include "n3ds/n3ds.hpp"
+#endif
 
 #define C(x) connections.push_back(x)
 
@@ -99,8 +105,15 @@ OptionMenu::OptionMenu() :
   //defaults_box(),
   connections(),
   m_language(),
-  m_language_map()
+  m_language_map(),
+  m_split(false),
+  m_resolution_box(),
+  m_renderer_box()
 {
+#ifdef __3DS__
+  m_split = n3ds::split_screen_available();
+#endif
+
   ok_button = gui_manager->create<OptionMenuCloseButton>(this,
                                                          Display::get_width()/2 + 245,
                                                          Display::get_height()/2 + 150);
@@ -140,6 +153,8 @@ OptionMenu::OptionMenu() :
   {
     case FramebufferType::SDL: renderer_box->set_current_choice(0); break;
     case FramebufferType::OPENGL: renderer_box->set_current_choice(1); break;
+    case FramebufferType::N3DS: // not offered, the box is hidden on the 3DS
+    case FramebufferType::NULL_FRAMEBUFFER: renderer_box->set_current_choice(0); break;
     default: assert(false && "unknown renderer type");
   }
 
@@ -215,6 +230,8 @@ OptionMenu::OptionMenu() :
 
   x_pos = 1;
   y_pos = 0;
+  m_resolution_box = resolution_box.get();
+  m_renderer_box = renderer_box.get();
   add_item(_("Resolution:"), std::move(resolution_box));
   add_item(_("Renderer:"), std::move(renderer_box));
   y_pos += 1;
@@ -243,6 +260,11 @@ OptionMenu::OptionMenu() :
   dragdrop_scroll_box->set_state(config_manager.get_drag_drop_scrolling(), false);
   C(config_manager.on_drag_drop_scrolling_change.connect(std::bind(&CheckBox::set_state, dragdrop_scroll_box, std::placeholders::_1, false)));
 
+  if (m_split)
+  {
+    layout_split();
+  }
+
   /*
     defaults_label = new Label(_("Reset to Defaults:"), Rect(geom::ipoint(Display::get_width()/2 - 100, Display::get_height()/2 + 160), Size(170, 32)));
     gui_manager->add(defaults_label);
@@ -261,41 +283,85 @@ OptionMenu::add_item(std::string const& label, std::unique_ptr<pingus::gui::Rect
                      140 + y_offset + y_pos * 32),
             Size(320, 32));
 
-  Rect left(rect.left(), rect.top(),
-            rect.right() - 180, rect.bottom());
-  Rect right(rect.left() + 140, rect.top(),
-             rect.right(), rect.bottom());
-
   auto label_component = std::make_unique<Label>(label, Rect());
 
-  if (dynamic_cast<ChoiceBox*>(control.get()))
-  {
-    label_component->set_rect(left);
-    control->set_rect(right);
-  }
-  else if (dynamic_cast<SliderBox*>(control.get()))
-  {
-    label_component->set_rect(left);
-    control->set_rect(right);
-  }
-  else if (dynamic_cast<CheckBox*>(control.get()))
-  {
-    control->set_rect(Rect(geom::ipoint(rect.left(), rect.top()),
-                           Size(32, 32)));
-    label_component->set_rect(Rect(rect.left() + 40,  rect.top(),
-                                   rect.right(), rect.bottom()));
-  }
-  else
-  {
-    assert(false && "Unhandled control type");
-  }
-
   options.push_back(Option(label_component.get(), control.get()));
+  place_item(options.back(), rect);
 
   gui_manager->add(std::move(label_component));
   gui_manager->add(std::move(control));
 
   y_pos += 1;
+}
+
+void
+OptionMenu::place_item(Option const& option, Rect const& rect)
+{
+  Rect left(rect.left(), rect.top(),
+            rect.right() - 180, rect.bottom());
+  Rect right(rect.left() + 140, rect.top(),
+             rect.right(), rect.bottom());
+
+  if (dynamic_cast<ChoiceBox*>(option.control))
+  {
+    option.label->set_rect(left);
+    option.control->set_rect(right);
+  }
+  else if (dynamic_cast<SliderBox*>(option.control))
+  {
+    option.label->set_rect(left);
+    option.control->set_rect(right);
+  }
+  else if (dynamic_cast<CheckBox*>(option.control))
+  {
+    option.control->set_rect(Rect(geom::ipoint(rect.left(), rect.top()),
+                                  Size(32, 32)));
+    option.label->set_rect(Rect(rect.left() + 40,  rect.top(),
+                                rect.right(), rect.bottom()));
+  }
+  else
+  {
+    assert(false && "Unhandled control type");
+  }
+}
+
+void
+OptionMenu::layout_split()
+{
+  // Options that make no sense on the console: there is no window, no
+  // mouse to grab, one fixed screen mode and renderer, and without the
+  // software cursor the Circle Pad cursor would be invisible.
+  pingus::gui::RectComponent* const hidden[] = {
+    fullscreen_box, mousegrab_box, software_cursor_box, m_resolution_box, m_renderer_box
+  };
+
+  // The two original columns, on the bottom screen (the area below the
+  // screen), with more room between the rows for touching them. A gap
+  // stays before the volume sliders, like in the original layout.
+  int const width = size.width();
+  int const top = size.height() + 40;
+  int const row_step = 56;
+  int row[2] = { 0, 0 };
+  for (Option const& option : options)
+  {
+    if (std::find(std::begin(hidden), std::end(hidden), option.control) != std::end(hidden))
+    {
+      option.label->hide();
+      option.control->hide();
+      continue;
+    }
+
+    int const column = (option.control->get_rect().left() >= width / 2) ? 1 : 0;
+    if (option.control == master_volume_box)
+      row[column] += 1;
+
+    place_item(option, Rect(geom::ipoint(width / 2 - 320 + 8 + column * 320, top + row[column] * row_step),
+                            Size(304, 32)));
+    row[column] += 1;
+  }
+
+  if (ok_button)
+    ok_button->set_pos(width / 2 + 180, size.height() + 330);
 }
 
 OptionMenu::~OptionMenu()
@@ -319,6 +385,25 @@ struct OptionEntry {
 void
 OptionMenu::draw_background(DrawingContext& gc)
 {
+  if (m_split)
+  {
+    // one tall blackboard over both screens: title and note on the top
+    // screen, the controls (GUI components) on the bottom one
+    draw_split_wood(gc, m_background);
+    draw_split_blackboard(gc, m_blackboard);
+
+    gc.print_center(pingus::fonts::chalk_large,
+                    Vector2i(gc.get_width()/2, 60),
+                    _("Option Menu"));
+    gc.print_center(pingus::fonts::chalk_normal,
+                    Vector2i(gc.get_width()/2, gc.get_height()/2),
+                    _("Some options require a restart of the game to take effect."));
+    gc.print_center(pingus::fonts::chalk_normal,
+                    Vector2i(gc.get_width()/2 + 180 + 30, gc.get_height() + 330 - 20),
+                    _("Close"));
+    return;
+  }
+
   // Paint the background wood panel
   for(int y = 0; y < gc.get_height(); y += m_background.get_height())
     for(int x = 0; x < gc.get_width(); x += m_background.get_width())
@@ -356,6 +441,12 @@ OptionMenu::resize(Size const& size_)
 {
   Size old_size = size;
   GUIScreen::resize(size_);
+
+  if (m_split)
+  {
+    layout_split();
+    return;
+  }
 
   if (ok_button)
     ok_button->set_pos(size.width()/2 + 245, size.height()/2 + 150);

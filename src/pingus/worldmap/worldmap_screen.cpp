@@ -27,6 +27,10 @@
 #include "pingus/worldmap/worldmap.hpp"
 #include "pingus/worldmap/worldmap_component.hpp"
 
+#ifdef __3DS__
+#  include "n3ds/n3ds.hpp"
+#endif
+
 namespace pingus::worldmap {
 
 class WorldmapScreenCloseButton
@@ -38,7 +42,18 @@ public:
   WorldmapScreenCloseButton(WorldmapScreen* worldmap_screen);
   void on_click() override;
   void draw (DrawingContext& gc) override;
+  bool is_at(int x, int y) override;
   void on_pointer_enter() override;
+
+  /** bottom-left corner of the screen */
+  void place(Size const& size);
+
+private:
+  /** 3DS: the bottom screen shows the worldmap view at 0.5 scale, so the
+      button is drawn 2x as big: on the touch screen it then has the size
+      it has on a PC screen. */
+  bool m_big;
+  static constexpr int kBigScale = 2;
 
 private:
   WorldmapScreenCloseButton(WorldmapScreenCloseButton const&);
@@ -95,8 +110,39 @@ WorldmapScreenCloseButton::WorldmapScreenCloseButton(WorldmapScreen* worldmap_sc
                      "core/worldmap/leave_button_normal",
                      "core/worldmap/leave_button_pressed",
                      "core/worldmap/leave_button_hover"),
-  worldmap_screen(worldmap_screen_)
+  worldmap_screen(worldmap_screen_),
+  m_big(false)
 {
+#ifdef __3DS__
+  m_big = n3ds::split_screen_available();
+#endif
+  place(Size(Display::get_width(), Display::get_height()));
+}
+
+void
+WorldmapScreenCloseButton::place(Size const& size)
+{
+#ifdef __3DS__
+  if (m_big)
+  {
+    // bottom-left corner of the worldmap view, i.e. of the touch screen
+    Size const area = WorldmapComponent::view_area();
+    set_pos(0, area.height() - button_surface.get_height() * kBigScale);
+    return;
+  }
+#endif
+  set_pos(0, size.height() - 37);
+}
+
+bool
+WorldmapScreenCloseButton::is_at(int x, int y)
+{
+  if (m_big)
+  {
+    return x >= x_pos && x < x_pos + button_surface.get_width() * kBigScale &&
+           y >= y_pos && y < y_pos + button_surface.get_height() * kBigScale;
+  }
+  return SurfaceButton::is_at(x, y);
 }
 
 void
@@ -109,6 +155,24 @@ WorldmapScreenCloseButton::on_pointer_enter()
 void
 WorldmapScreenCloseButton::draw (DrawingContext& gc)
 {
+  if (m_big)
+  {
+    // the original button, scaled up (see SurfaceButton::draw())
+    Sprite const& sprite = (pressed && mouse_over) ? button_pressed_surface
+                         : mouse_over ? button_mouse_over_surface
+                         : button_surface;
+    int const w = sprite.get_width();
+    int const h = sprite.get_height();
+    gc.draw_region(sprite, Rect(0, 0, w, h),
+                   Rect(x_pos, y_pos, x_pos + w * kBigScale, y_pos + h * kBigScale));
+    // the label at the same place as on the original (44, 12), in the
+    // 40px chalk font, the closest to the 16px one at 2x
+    gc.print_center(pingus::fonts::chalk_large,
+                    Vector2i(x_pos + 44 * kBigScale, y_pos + 12 * kBigScale - 4),
+                    _("Leave?"));
+    return;
+  }
+
   SurfaceButton::draw(gc);
   gc.print_center(pingus::fonts::chalk_small, Vector2i(44, Display::get_height() - 25), _("Leave?"));
 }
@@ -215,7 +279,7 @@ void
 WorldmapScreen::resize(Size const& size_)
 {
   GUIScreen::resize(size_);
-  close_button->set_pos(0, size.height() - 37);
+  close_button->place(size);
 }
 
 void

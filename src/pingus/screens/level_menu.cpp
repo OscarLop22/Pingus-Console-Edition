@@ -30,8 +30,13 @@
 #include "pingus/fonts.hpp"
 #include "pingus/gettext.h"
 #include "pingus/globals.hpp"
+#include "pingus/screens/split_screen.hpp"
 #include "pingus/screens/start_screen.hpp"
 #include "util/system.hpp"
+
+#ifdef __3DS__
+#  include "n3ds/n3ds.hpp"
+#endif
 
 namespace pingus {
 
@@ -114,6 +119,15 @@ private:
   int  items_per_page;
   Rect list_rect;
 
+  /** Split over both screens: 4 levelsets on the top screen, the next 4
+      below the screen (the touch screen); the arrows move a whole screen. */
+  bool m_split;
+  static constexpr int kSplitPerScreen = 4;
+  static constexpr int kSplitLeft = 100;       // list left edge, logical x
+  static constexpr int kSplitWidth = 600;
+  static constexpr int kSplitTopY = 70;        // first item on the top screen
+  static constexpr int kSplitBottomY = 480 + 15; // first item on the bottom screen
+
 public:
   LevelsetSelector(LevelMenu* level_menu_, Rect const& rect_) :
     RectComponent(rect_),
@@ -126,7 +140,8 @@ public:
     items_per_page(4),
     list_rect(30, 70,
               680 - 90,
-              70 + items_per_page * item_height)
+              70 + items_per_page * item_height),
+    m_split(false)
   {
     marker      = Sprite("core/menu/marker");
 
@@ -165,8 +180,46 @@ public:
   {
   }
 
+  void set_split(bool split)
+  {
+    if (m_split != split)
+      page = 0;
+    m_split = split;
+  }
+
+  void draw_item(DrawingContext& gc, Levelset* levelset, int left, int right, int y)
+  {
+    if (levelset == current_levelset)
+      gc.draw(marker, Vector2i(left - 15, y - 5));
+
+    gc.draw(levelset->get_image(), Vector2i(left + 10, y));
+
+    gc.print_left(pingus::fonts::chalk_normal, Vector2i(left + 105, 15 + y), _(levelset->get_title()));
+    gc.print_left(pingus::fonts::chalk_small,  Vector2i(left + 105, 40 + y), _(levelset->get_description()));
+
+    gc.print_right(pingus::fonts::chalk_normal, Vector2i(right, 15 + y), fmt::format("{} {}%", _("Solved:"), levelset->get_completion()));
+    gc.print_right(pingus::fonts::chalk_small,  Vector2i(right, 40 + y), fmt::format("{} {}", levelset->get_level_count(), _("levels")));
+  }
+
   void draw(DrawingContext& gc) override
   {
+    if (m_split)
+    {
+      gc.print_center(pingus::fonts::chalk_large, Vector2i(400, 10), _("Levelsets"));
+
+      for (int k = 0; k < 2 * kSplitPerScreen; ++k)
+      {
+        int const i = page + k;
+        if (i >= static_cast<int>(levelsets.size()))
+          break;
+        int const y = (k < kSplitPerScreen)
+          ? kSplitTopY + k * item_height
+          : kSplitBottomY + (k - kSplitPerScreen) * item_height;
+        draw_item(gc, levelsets[static_cast<size_t>(i)].get(), kSplitLeft, kSplitLeft + kSplitWidth, y);
+      }
+      return;
+    }
+
     gc.push_modelview();
     gc.translate(rect.left(), rect.top());
 
@@ -175,18 +228,7 @@ public:
     int y = list_rect.top();
     for(int i = page; (i < (page+items_per_page)) && (i < int(levelsets.size())); ++i)
     {
-      Levelset* levelset = levelsets[static_cast<size_t>(i)].get();
-
-      if (levelset == current_levelset)
-        gc.draw(marker, Vector2i(15, y - 5));
-
-      gc.draw(levelset->get_image(), Vector2i(list_rect.left() + 10, y));
-
-      gc.print_left(pingus::fonts::chalk_normal, Vector2i(list_rect.left() + 105, 15 + y), _(levelset->get_title()));
-      gc.print_left(pingus::fonts::chalk_small,  Vector2i(list_rect.left() + 105, 40 + y), _(levelset->get_description()));
-
-      gc.print_right(pingus::fonts::chalk_normal, Vector2i(list_rect.right(), 15 + y), fmt::format("{} {}%", _("Solved:"), levelset->get_completion()));
-      gc.print_right(pingus::fonts::chalk_small,  Vector2i(list_rect.right(), 40 + y), fmt::format("{} {}", levelset->get_level_count(), _("levels")));
+      draw_item(gc, levelsets[static_cast<size_t>(i)].get(), list_rect.left(), list_rect.right(), y);
 
       y += item_height;
     }
@@ -200,6 +242,14 @@ public:
 
   void next_page()
   {
+    if (m_split)
+    {
+      // the bottom screen's levelsets move up to the top screen
+      int const last = std::max(0, static_cast<int>(levelsets.size()) - 2 * kSplitPerScreen);
+      page = std::min(page + kSplitPerScreen, last);
+      return;
+    }
+
     page += 1;
     if (page >= (static_cast<int>(levelsets.size()) - items_per_page))
     {
@@ -209,7 +259,8 @@ public:
 
   void prev_page()
   {
-    page -= 1;
+    // split: the top screen's levelsets move down to the bottom screen
+    page -= m_split ? kSplitPerScreen : 1;
     if (page < 0)
       page = 0;
   }
@@ -221,6 +272,24 @@ public:
 
   void on_pointer_move(int x, int y) override
   {
+    if (m_split)
+    {
+      current_levelset = nullptr;
+      if (x < kSplitLeft - 20 || x >= kSplitLeft + kSplitWidth + 20)
+        return;
+
+      int k = -1;
+      if (y >= kSplitTopY && y < kSplitTopY + kSplitPerScreen * item_height)
+        k = (y - kSplitTopY) / item_height;
+      else if (y >= kSplitBottomY && y < kSplitBottomY + kSplitPerScreen * item_height)
+        k = kSplitPerScreen + (y - kSplitBottomY) / item_height;
+
+      int const i = page + k;
+      if (k >= 0 && i < static_cast<int>(levelsets.size()))
+        current_levelset = levelsets[static_cast<size_t>(i)].get();
+      return;
+    }
+
     x -= rect.left();
     y -= rect.top();
 
@@ -280,6 +349,17 @@ private:
   int  items_per_page;
   Rect list_rect;
 
+  /** Split over both screens: the header and the first levels on the top
+      screen, more levels below the screen (the touch screen); the arrows
+      move the top screen's levels down / the bottom screen's up. */
+  bool m_split;
+  static constexpr int kSplitLeft = 110;             // checkbox column, logical x
+  static constexpr int kSplitRight = 700;
+  static constexpr int kSplitTopY = 150;             // first level on the top screen
+  static constexpr int kSplitTopCount = 9;
+  static constexpr int kSplitBottomY = 480 + 25;     // first level on the bottom screen
+  static constexpr int kSplitBottomCount = 11;
+
 public:
   LevelSelector(LevelMenu* level_menu_, Rect const& rect_) :
     RectComponent(rect_),
@@ -293,7 +373,8 @@ public:
     page(0),
     item_height(32),
     items_per_page(10),
-    list_rect(50, 112, 680 - 90, 112 + items_per_page * item_height)
+    list_rect(50, 112, 680 - 90, 112 + items_per_page * item_height),
+    m_split(false)
   {
     marker        = Sprite("core/menu/marker2");
 
@@ -302,8 +383,80 @@ public:
     m_checkbox = Sprite("core/menu/checkbox_small");
   }
 
+  void set_split(bool split)
+  {
+    if (m_split != split)
+      page = 0;
+    m_split = split;
+  }
+
+  /** One row: marker, checkbox and level name; left is the checkbox x. */
+  void draw_level(DrawingContext& gc, int i, int left, int marker_x, int y)
+  {
+    // draw background highlight mark
+    if (levelset->get_level(i)->accessible && i == current_level)
+    {
+      gc.draw(marker, Vector2i(marker_x, y));
+    }
+
+    // draw levelname
+    if (globals::developer_mode)
+    {
+      gc.print_left(pingus::fonts::chalk_normal, Vector2i(left + 40, y+4), levelset->get_level(i)->plf.get_resname());
+    }
+    else
+    {
+      gc.print_left(pingus::fonts::chalk_normal, Vector2i(left + 40, y+4), _(levelset->get_level(i)->plf.get_levelname()));
+    }
+
+    // draw icon
+    if (!levelset->get_level(i)->accessible)
+    {
+      gc.draw(m_checkbox_locked, Vector2i(left, y));
+    }
+    else if (levelset->get_level(i)->finished)
+    {
+      gc.draw(m_checkbox_marked, Vector2i(left, y));
+    }
+    else
+    {
+      gc.draw(m_checkbox, Vector2i(left, y));
+    }
+  }
+
+  void draw_split(DrawingContext& gc)
+  {
+    int const w = gc.get_width();
+
+    Sprite sprite = levelset->get_image();
+    gc.draw(sprite, Vector2i(w/2 - sprite.get_width()/2 - 275, 50));
+    gc.draw(sprite, Vector2i(w/2 - sprite.get_width()/2 + 275, 50));
+
+    gc.print_center(pingus::fonts::chalk_large, Vector2i(w/2, 50), _(levelset->get_title()));
+    gc.print_center(pingus::fonts::chalk_normal,  Vector2i(w/2, 102), _(levelset->get_description()));
+
+    levelset->refresh(); // should be better placed in on_startup() or so
+
+    for (int k = 0; k < kSplitTopCount + kSplitBottomCount; ++k)
+    {
+      int const i = page + k;
+      if (i >= levelset->get_level_count())
+        break;
+      int const y = (k < kSplitTopCount)
+        ? kSplitTopY + k * item_height
+        : kSplitBottomY + (k - kSplitTopCount) * item_height;
+      draw_level(gc, i, kSplitLeft, kSplitLeft - 30, y);
+    }
+  }
+
   void draw(DrawingContext& gc) override
   {
+    if (m_split)
+    {
+      draw_split(gc);
+      return;
+    }
+
     gc.push_modelview();
     gc.translate(rect.left(), rect.top());
 
@@ -327,35 +480,7 @@ public:
       int y = list_rect.top();
       for(int i = page; i < (page + items_per_page) && i < levelset->get_level_count(); ++i)
       {
-        // draw background highlight mark
-        if (levelset->get_level(i)->accessible && i == current_level)
-        {
-          gc.draw(marker, Vector2i(20, y));
-        }
-
-        // draw levelname
-        if (globals::developer_mode)
-        {
-          gc.print_left(pingus::fonts::chalk_normal, Vector2i(list_rect.left() + 40, y+4), levelset->get_level(i)->plf.get_resname());
-        }
-        else
-        {
-          gc.print_left(pingus::fonts::chalk_normal, Vector2i(list_rect.left() + 40, y+4), _(levelset->get_level(i)->plf.get_levelname()));
-        }
-
-        // draw icon
-        if (!levelset->get_level(i)->accessible)
-        {
-          gc.draw(m_checkbox_locked, Vector2i(list_rect.left() + 0, y));
-        }
-        else if (levelset->get_level(i)->finished)
-        {
-          gc.draw(m_checkbox_marked, Vector2i(list_rect.left() + 0, y));
-        }
-        else
-        {
-          gc.draw(m_checkbox, Vector2i(list_rect.left() + 0, y));
-        }
+        draw_level(gc, i, list_rect.left(), 20, y);
 
         y += item_height;
       }
@@ -366,13 +491,22 @@ public:
 
   void prev_page()
   {
-    page -= 1;
+    // split: the top screen's levels move down to the bottom screen
+    page -= m_split ? kSplitTopCount : 1;
     if (page < 0)
       page = 0;
   }
 
   void next_page()
   {
+    if (m_split)
+    {
+      // the bottom screen's levels move up to the top screen
+      int const last = std::max(0, levelset->get_level_count() - (kSplitTopCount + kSplitBottomCount));
+      page = std::min(page + kSplitTopCount, last);
+      return;
+    }
+
     page += 1;
     if (page >= (levelset->get_level_count() - items_per_page))
     {
@@ -393,6 +527,23 @@ public:
 
   void on_pointer_move(int x, int y) override
   {
+    if (m_split)
+    {
+      current_level = -1;
+      if (x < kSplitLeft - 30 || x >= kSplitRight)
+        return;
+
+      int k = -1;
+      if (y >= kSplitTopY && y < kSplitTopY + kSplitTopCount * item_height)
+        k = (y - kSplitTopY) / item_height;
+      else if (y >= kSplitBottomY && y < kSplitBottomY + kSplitBottomCount * item_height)
+        k = kSplitTopCount + (y - kSplitBottomY) / item_height;
+
+      if (k >= 0 && page + k < levelset->get_level_count())
+        current_level = page + k;
+      return;
+    }
+
     x -= rect.left();
     y -= rect.top();
 
@@ -444,8 +595,13 @@ LevelMenu::LevelMenu() :
   levelset_selector(),
   abort_button(),
   next_button(),
-  prev_button()
+  prev_button(),
+  m_split(false)
 {
+#ifdef __3DS__
+  m_split = n3ds::split_screen_available();
+#endif
+
   ok_button  = Sprite("core/start/ok");
 
   levelset_selector = gui_manager->create<LevelsetSelector>(this, Rect());
@@ -473,9 +629,23 @@ LevelMenu::~LevelMenu()
 {
 }
 
+bool
+LevelMenu::split_active() const
+{
+  return m_split;
+}
+
 void
 LevelMenu::draw_background(DrawingContext& gc)
 {
+  if (split_active())
+  {
+    // one tall blackboard over both screens
+    draw_split_wood(gc, background);
+    draw_split_blackboard(gc, blackboard);
+    return;
+  }
+
   // Paint the background wood panel
   for(int y = 0; y < gc.get_height(); y += background.get_height())
     for(int x = 0; x < gc.get_width(); x += background.get_width())
@@ -491,6 +661,7 @@ LevelMenu::on_escape_press()
   {
     levelset_selector->show();
     level_selector->hide();
+    layout();
   }
   else
   {
@@ -549,15 +720,38 @@ LevelMenu::set_levelset(Levelset* levelset)
     levelset_selector->show();
     level_selector->hide();
   }
+  layout();
 }
 
 void
 LevelMenu::resize(Size const& size_)
 {
   GUIScreen::resize(size_);
+  layout();
+}
 
+void
+LevelMenu::layout()
+{
   x_pos = (size.width()  - 800)/2;
   y_pos = (size.height() - 600)/2;
+
+  levelset_selector->set_split(split_active());
+  level_selector->set_split(split_active());
+
+  if (split_active())
+  {
+    // the lists cover both screens; arrows and Back in the bottom row of
+    // the bottom screen (the logical area below the screen)
+    levelset_selector->set_rect(Rect(0, 0, size.width(), 2 * size.height()));
+    level_selector->set_rect(Rect(0, 0, size.width(), 2 * size.height()));
+
+    int const row = size.height() + 405;
+    prev_button->set_pos(size.width()/2 - 60, row + 10);
+    next_button->set_pos(size.width()/2 + 24, row + 10);
+    abort_button->set_pos(size.width()/2 - 310, row - 5);
+    return;
+  }
 
   levelset_selector->set_rect(Rect(geom::ipoint(x_pos + 60, y_pos + 50), Size(680, 500)));
   level_selector   ->set_rect(Rect(geom::ipoint(x_pos + 60, y_pos + 50), Size(680, 500)));

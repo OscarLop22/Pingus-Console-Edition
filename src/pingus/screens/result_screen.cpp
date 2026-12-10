@@ -27,6 +27,11 @@
 #include "pingus/game_time.hpp"
 #include "pingus/gettext.h"
 #include "pingus/screens/game_session.hpp"
+#include "pingus/screens/split_screen.hpp"
+
+#ifdef __3DS__
+#  include "n3ds/n3ds.hpp"
+#endif
 
 namespace pingus {
 
@@ -37,6 +42,9 @@ public:
   Sprite background;
   Sprite blackboard;
   std::string time_str;
+  /** 3DS: verdict and message on the top screen, the numbers on the
+      bottom (touch) screen, the area below the screen. */
+  bool m_split;
 
   ResultScreenComponent(Result const& arg_result);
   ~ResultScreenComponent() override {}
@@ -160,8 +168,12 @@ ResultScreenComponent::ResultScreenComponent(Result const& arg_result) :
   result(arg_result),
   background("core/menu/wood"),
   blackboard("core/menu/blackboard"),
-  time_str()
+  time_str(),
+  m_split(false)
 {
+#ifdef __3DS__
+  m_split = n3ds::split_screen_available();
+#endif
   if (result.max_time == -1)
     time_str = "-";
   else
@@ -171,23 +183,39 @@ ResultScreenComponent::ResultScreenComponent(Result const& arg_result) :
 void
 ResultScreenComponent::draw(DrawingContext& gc)
 {
-  // Paint the background wood panel
-  for(int y = 0; y < gc.get_height(); y += background.get_height())
-    for(int x = 0; x < gc.get_width(); x += background.get_width())
-      gc.draw(background, Vector2i(x, y));
+  // Where things go: the original layout, or (3DS) the verdict and the
+  // message on the top screen and the numbers on the bottom one.
+  int const h = gc.get_height();
+  int const name_y    = m_split ? 60  : Display::get_height()/2 - 200;
+  int const verdict_y = m_split ? 140 : Display::get_height()/2 - 140;
+  int const message_y = m_split ? 240 : gc.get_height()/2 - 70;
+  int const numbers_y = m_split ? h + 90 : Display::get_height()/2 + 10;
+  int const numbers_step = m_split ? 45 : 30;
 
-  gc.draw(blackboard, Vector2i(gc.get_width()/2, gc.get_height()/2));
+  if (m_split)
+  {
+    // one tall blackboard over both screens
+    draw_split_wood(gc, background);
+    draw_split_blackboard(gc, blackboard);
+  }
+  else
+  {
+    // Paint the background wood panel
+    for(int y = 0; y < gc.get_height(); y += background.get_height())
+      for(int x = 0; x < gc.get_width(); x += background.get_width())
+        gc.draw(background, Vector2i(x, y));
+
+    gc.draw(blackboard, Vector2i(gc.get_width()/2, gc.get_height()/2));
+  }
 
   gc.print_center(pingus::fonts::chalk_large,
-                  Vector2i(gc.get_width()/2,
-                           Display::get_height()/2 - 200),
+                  Vector2i(gc.get_width()/2, name_y),
                   _(result.plf.get_levelname()));
 
   if (result.success())
   {
     gc.print_center(pingus::fonts::chalk_large,
-                    Vector2i(gc.get_width()/2,
-                             Display::get_height()/2 - 140),
+                    Vector2i(gc.get_width()/2, verdict_y),
                     _("Success!"));
     /*gc.print_center(pingus::fonts::pingus_small, gc.get_width()/2, gc.get_height()-30,
       "..:: Press Space to continue ::..");*/
@@ -195,7 +223,7 @@ ResultScreenComponent::draw(DrawingContext& gc)
   else
   {
     gc.print_center(pingus::fonts::chalk_large,
-                    Vector2i(gc.get_width()/2, Display::get_height()/2 - 140),
+                    Vector2i(gc.get_width()/2, verdict_y),
                     _("Failure!"));
     /*gc.print_center(pingus::fonts::pingus_normal, gc.get_width()/2, gc.get_height()-30,
       "..:: Press Space to retry the level ::..");*/
@@ -232,20 +260,20 @@ ResultScreenComponent::draw(DrawingContext& gc)
     else
       message = _("Better luck next time!");
   }
-  gc.print_center(pingus::fonts::chalk_normal, Vector2i(gc.get_width()/2, gc.get_height()/2 - 70), message);
+  gc.print_center(pingus::fonts::chalk_normal, Vector2i(gc.get_width()/2, message_y), message);
 
-  int left_x  = gc.get_width()/2 - 100;
-  int right_x = gc.get_width()/2 + 100;
-  int y = Display::get_height()/2 + 10;
+  int left_x  = gc.get_width()/2 - (m_split ? 140 : 100);
+  int right_x = gc.get_width()/2 + (m_split ? 140 : 100);
+  int y = numbers_y;
 
   gc.print_left(pingus::fonts::chalk_normal,  Vector2i(left_x,  y), _("Saved: "));
   gc.print_right(pingus::fonts::chalk_normal, Vector2i(right_x, y), strut::to_string(result.saved)
                  + "/" + strut::to_string(result.needed));
 
-  gc.print_left(pingus::fonts::chalk_normal,  Vector2i(left_x,  (y+=30)), _("Died: "));
+  gc.print_left(pingus::fonts::chalk_normal,  Vector2i(left_x,  (y+=numbers_step)), _("Died: "));
   gc.print_right(pingus::fonts::chalk_normal, Vector2i(right_x, y), strut::to_string(result.killed));
 
-  gc.print_left(pingus::fonts::chalk_normal,  Vector2i(left_x, (y+=30)), _("Time left: "));
+  gc.print_left(pingus::fonts::chalk_normal,  Vector2i(left_x, (y+=numbers_step)), _("Time left: "));
   gc.print_right(pingus::fonts::chalk_normal, Vector2i(right_x, y), time_str);
 }
 
@@ -276,6 +304,30 @@ ResultScreen::ResultScreen(Result const& arg_result) :
   }
 
   //gui_manager->add(new pingus::gui::SurfaceButton(500, 500, cancel_desc, cancel_desc, cancel_desc), true);
+
+  layout_buttons(Size(Display::get_width(), Display::get_height()));
+}
+
+void
+ResultScreen::layout_buttons(Size const& size_)
+{
+  bool split = false;
+#ifdef __3DS__
+  split = n3ds::split_screen_available();
+#endif
+
+  // 3DS: the bottom corners of the touch screen (the area below the screen)
+  int const right_x = split ? size_.width()/2 + 180 : size_.width()/2 + 245;
+  int const right_y = split ? size_.height() + 330 : size_.height()/2 + 150;
+  int const left_x  = size_.width()/2 - 300;
+  int const left_y  = split ? size_.height() + 330 : size_.height()/2 + 200;
+
+  if (ok_button)
+    ok_button->set_pos(right_x, right_y);
+  if (abort_button)
+    abort_button->set_pos(left_x, left_y);
+  if (retry_button)
+    retry_button->set_pos(right_x, right_y);
 }
 
 void
@@ -328,15 +380,7 @@ void
 ResultScreen::resize(Size const& size_)
 {
   GUIScreen::resize(size_);
-
-  if (ok_button)
-    ok_button->set_pos(size.width()/2 + 245, size.height()/2 + 150);
-
-  if (abort_button)
-    abort_button->set_pos(size.width()/2 - 300, size.height()/2 + 200);
-
-  if (retry_button)
-    retry_button->set_pos(size.width()/2 + 245, size.height()/2 + 150);
+  layout_buttons(size);
 }
 
 } // namespace pingus

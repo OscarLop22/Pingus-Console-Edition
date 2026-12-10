@@ -45,6 +45,11 @@ public:
   void resize(Size const& size) override;
 
 private:
+  void layout_buttons();
+
+public:
+
+private:
   StoryScreen (StoryScreen const&);
   StoryScreen& operator= (StoryScreen const&);
 };

@@ -21,7 +21,15 @@
 #include <logmich/log.hpp>
 
 #include "engine/sound/sound_dummy.hpp"
-#include "engine/sound/sound_real.hpp"
+#ifdef PINGUS_HAVE_SOUND
+#  include "engine/sound/sound_real.hpp"
+#endif
+#ifdef __3DS__
+#  include "engine/sound/sound_n3ds.hpp"
+#endif
+#ifdef PINGUS_HAVE_SDL_MIXER
+#  include "engine/sound/sound_sdlmixer.hpp"
+#endif
 #include "pingus/globals.hpp"
 #include "pingus/path_manager.hpp"
 
@@ -36,6 +44,7 @@ PingusSound::init(std::unique_ptr<PingusSoundImpl> s)
   {
     if (globals::sound_enabled || globals::music_enabled)
     {
+#ifdef PINGUS_HAVE_SOUND
       try {
         PingusSound::init(std::make_unique<PingusSoundReal>());
       } catch (std::exception const& err) {
@@ -43,6 +52,26 @@ PingusSound::init(std::unique_ptr<PingusSoundImpl> s)
         log_error("Sound will be disabled");
         PingusSound::init(std::make_unique<PingusSoundDummy>());
       }
+#elif defined(__3DS__)
+      try {
+        PingusSound::init(std::make_unique<PingusSoundN3DS>());
+      } catch (std::exception const& err) {
+        log_error("Sound Error: {}", err.what());
+        log_error("Sound will be disabled");
+        PingusSound::init(std::make_unique<PingusSoundDummy>());
+      }
+#elif defined(PINGUS_HAVE_SDL_MIXER)
+      try {
+        PingusSound::init(std::make_unique<PingusSoundSDLMixer>());
+      } catch (std::exception const& err) {
+        log_error("Sound Error: {}", err.what());
+        log_error("Sound will be disabled");
+        PingusSound::init(std::make_unique<PingusSoundDummy>());
+      }
+#else
+      log_info("Sound support not compiled in, using dummy sound");
+      PingusSound::init(std::make_unique<PingusSoundDummy>());
+#endif
     }
     else
     {

@@ -21,6 +21,16 @@
 #include <geom/io.hpp>
 #include <logmich/log.hpp>
 
+#ifdef __3DS__
+#  include "n3ds/n3ds.hpp"
+#endif
+#ifdef __WIIU__
+#  include "wiiu/wiiu.hpp"
+#endif
+#ifdef __vita__
+#  include "vita/vita.hpp"
+#endif
+
 namespace pingus {
 
 class NullFramebufferSurfaceImpl : public FramebufferSurfaceImpl
@@ -81,6 +91,15 @@ NullFramebuffer::is_resizable() const
 void
 NullFramebuffer::flip()
 {
+#ifdef __3DS__
+  n3ds::frame();
+#endif
+#ifdef __WIIU__
+  wiiu::frame();
+#endif
+#ifdef __vita__
+  vita::frame();
+#endif
 }
 
 void

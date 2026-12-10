@@ -28,7 +28,8 @@ enum class FramebufferType
 {
   SDL,
   OPENGL,
-  NULL_FRAMEBUFFER
+  NULL_FRAMEBUFFER,
+  N3DS
 };
 
 std::string FramebufferType_to_string(FramebufferType type);

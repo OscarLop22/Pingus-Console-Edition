@@ -16,6 +16,10 @@
 
 #include "engine/gui/group_component.hpp"
 
+#ifdef __3DS__
+#  include "n3ds/n3ds.hpp"
+#endif
+
 namespace pingus::gui {
 
 GroupComponent::GroupComponent(Rect const& rect_, bool clip_) :
@@ -241,8 +245,17 @@ GroupComponent::on_pointer_move(int x, int y)
 Component*
 GroupComponent::component_at(Vector2i const& pos)
 {
+#ifdef __3DS__
+  // cursor on the zoomed touch screen: the HUD can't be clicked from there
+  bool const world_only = n3ds::pointer_world_only();
+#endif
+
   for(Components::reverse_iterator i = children.rbegin(); i != children.rend(); ++i)
   {
+#ifdef __3DS__
+    if (world_only && !(*i)->is_world_component())
+      continue;
+#endif
     if ((*i)->is_visible() && (*i)->is_at(pos.x(), pos.y()))
       return i->get();
   }

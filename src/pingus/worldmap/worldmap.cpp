@@ -128,6 +128,14 @@ Worldmap::draw(DrawingContext& gc)
 }
 
 void
+Worldmap::draw_overview(DrawingContext& gc)
+{
+  for (auto& drawable : drawables) {
+    drawable->draw(gc);
+  }
+}
+
+void
 Worldmap::update(float delta)
 {
   for (auto i = drawables.begin(); i != drawables.end(); ++i)

@@ -52,6 +52,13 @@ private:
   std::vector<Rect> clipping_rectangles;
 
   Vector2i mouse_pos;
+  /** mouse_pos is a real pointer position, not the initial (0, 0) */
+  bool m_mouse_valid;
+  /** Diagnostics: what moves the camera (auto-scroll at the screen
+      edges, scroller events), logged a few times per level. */
+  bool m_autoscrolling;
+  int m_autoscroll_logs;
+  int m_scroll_logs;
   Vector2i old_state_pos;
 
 public:

@@ -43,7 +43,16 @@ Pathname::join(std::string const& lhs, std::string const& rhs)
   }
   else
   {
-    if (*lhs.rbegin() == '/')
+    // Never produce "//": sprites refer to their images as "/images/..."
+    // (relative to the data directory), and while "data//images" works on
+    // Linux, other file systems (the 3DS RomFS) don't find such paths.
+    bool const lhs_slash = *lhs.rbegin() == '/';
+    bool const rhs_slash = !rhs.empty() && rhs.front() == '/';
+    if (lhs_slash && rhs_slash)
+    {
+      return lhs + rhs.substr(1);
+    }
+    else if (lhs_slash || rhs_slash)
     {
       return lhs + rhs;
     }

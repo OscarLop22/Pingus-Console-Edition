@@ -100,6 +100,17 @@ private:
   SceneContextDrawingRequest& operator=(SceneContextDrawingRequest const&);
 };
 
+/** A scene that is the game world (the playfield, the worldmap): on the
+    3DS it shows on the zoomed bottom screen without the HUD and gets
+    stereoscopic depth (see n3ds::world_begin()). Elsewhere the same as
+    SceneContextDrawingRequest. */
+class WorldSceneDrawingRequest : public SceneContextDrawingRequest
+{
+public:
+  WorldSceneDrawingRequest(SceneContext* sc, geom::ipoint const& pos, float z);
+  void render(Framebuffer& fb, geom::irect const& render) override;
+};
+
 } // namespace pingus
 
 #endif

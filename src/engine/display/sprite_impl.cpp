@@ -16,27 +16,75 @@
 
 #include "engine/display/sprite_impl.hpp"
 
+#include <map>
+#include <memory>
+#include <utility>
+
 #include <logmich/log.hpp>
 
 #include "engine/display/display.hpp"
 #include "engine/display/framebuffer.hpp"
 #include "engine/display/sprite_description.hpp"
 
+#ifdef __3DS__
+#  include "engine/display/n3ds/n3ds_framebuffer.hpp"
+#endif
+
 namespace pingus {
 
 namespace {
 
+/** Textures already loaded from image files, shared by all sprites using
+    the same image and modifier. Entries are weak: a texture is freed as
+    soon as the last sprite using it is gone. The framebuffer is only
+    created once, at startup, so cached textures always belong to it. */
+std::map<std::pair<Pathname, int>, std::weak_ptr<FramebufferSurfaceImpl>> g_surface_cache;
+
 FramebufferSurface load_framebuffer_surface(Pathname const& filename, ResourceModifier::Enum modifier)
 {
-  // FIXME: Implement proper cache
+  auto const key = std::make_pair(filename, static_cast<int>(modifier));
+  auto it = g_surface_cache.find(key);
+  if (it != g_surface_cache.end())
+  {
+    if (std::shared_ptr<FramebufferSurfaceImpl> impl = it->second.lock())
+    {
+      return FramebufferSurface(std::move(impl));
+    }
+  }
+
   try
   {
-    Surface surface(filename);
-    if (modifier != ResourceModifier::ROT0)
+    FramebufferSurface result;
+
+#ifdef __3DS__
+    // Textures pre-converted at build time skip PNG decoding and encoding,
+    // most of the loading time on the Old 3DS. They only exist unrotated.
+    if (modifier == ResourceModifier::ROT0)
     {
-      surface = surface.mod(modifier);
+      if (auto* fb = dynamic_cast<N3DSFramebuffer*>(Display::get_framebuffer()))
+      {
+        result = fb->create_surface_from_n3t(filename.get_sys_path() + ".n3t");
+      }
     }
-    return Display::get_framebuffer()->create_surface(surface);
+#endif
+
+    if (!result)
+    {
+      Surface surface(filename);
+      if (modifier != ResourceModifier::ROT0)
+      {
+        surface = surface.mod(modifier);
+      }
+      result = Display::get_framebuffer()->create_surface(surface);
+    }
+
+    // drop expired entries now and then, so the map doesn't keep growing
+    if (g_surface_cache.size() > 256)
+    {
+      std::erase_if(g_surface_cache, [](auto const& entry) { return entry.second.expired(); });
+    }
+    g_surface_cache[key] = result.get_shared_impl();
+    return result;
   }
   catch(std::exception const& err)
   {
@@ -153,6 +201,16 @@ SpriteImpl::render(int x, int y, Framebuffer& fb)
                                                  frame_size.height() * (frame/array.width())),
                        frame_size),
                   geom::ipoint(x - offset.x(), y - offset.y()));
+}
+
+void
+SpriteImpl::render_region(geom::irect const& src, geom::irect const& dst, Framebuffer& fb)
+{
+  geom::ipoint const frame_origin = frame_pos + geom::ioffset(frame_size.width()  * (frame%array.width()),
+                                                              frame_size.height() * (frame/array.width()));
+  fb.draw_surface_scaled(framebuffer_surface,
+                         geom::irect(frame_origin + geom::ioffset(src.left(), src.top()), src.size()),
+                         dst);
 }
 
 void

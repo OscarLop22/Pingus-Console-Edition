@@ -49,6 +49,10 @@ public:
   int get_height() const;
 
   void render(int x, int y, Framebuffer& target);
+
+  /** Draws the part src of the current frame (frame coordinates) into the
+      rect dst, scaled if the sizes differ; the hotspot is ignored. */
+  void render_region(geom::irect const& src, geom::irect const& dst, Framebuffer& target);
   void update(float delta = 0.033f);
 
   void set_hotspot(geom::origin origin, int x, int y);

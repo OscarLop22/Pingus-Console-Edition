@@ -59,6 +59,7 @@ public:
   void update(float delta);
 
   void render(int x, int y, Framebuffer& fb);
+  void render_region(geom::irect const& src, geom::irect const& dst, Framebuffer& fb);
 
   void restart();
   void finish();

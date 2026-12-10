@@ -19,9 +19,39 @@ project(pingus VERSION 0.8.0)
 
 include(mk/cmake/TinyCMMC.cmake)
 
+set(PINGUS_3DS OFF)
+set(PINGUS_WIIU OFF)
+set(PINGUS_VITA OFF)
+if(NINTENDO_3DS)
+  set(PINGUS_3DS ON)
+  set(WITH_OPENGL_DEFAULT OFF)
+  set(WITH_SOUND_DEFAULT OFF)
+elseif(NINTENDO_WIIU)
+  set(PINGUS_WIIU ON)
+  set(WITH_OPENGL_DEFAULT OFF)
+  set(WITH_SOUND_DEFAULT OFF)
+elseif(VITA)
+  set(PINGUS_VITA ON)
+  set(WITH_OPENGL_DEFAULT OFF)
+  set(WITH_SOUND_DEFAULT OFF)
+else()
+  set(WITH_OPENGL_DEFAULT ON)
+  set(WITH_SOUND_DEFAULT ON)
+endif()
+
+if(PINGUS_3DS OR PINGUS_WIIU OR PINGUS_VITA)
+  # newlib hides POSIX functions (mkstemp, ...) in strict -std=c++20 mode
+  add_compile_definitions(_GNU_SOURCE=1)
+endif()
+
+option(WITH_OPENGL "Build the OpenGL renderer" ${WITH_OPENGL_DEFAULT})
+option(WITH_SOUND "Build sound support (wstsound/OpenAL)" ${WITH_SOUND_DEFAULT})
+
 find_package(PkgConfig REQUIRED)
-set(OpenGL_GL_PREFERENCE "LEGACY")
-find_package(OpenGL REQUIRED)
+if(WITH_OPENGL)
+  set(OpenGL_GL_PREFERENCE "LEGACY")
+  find_package(OpenGL REQUIRED)
+endif()
 pkg_search_module(SDL2 REQUIRED sdl2 IMPORTED_TARGET)
 pkg_search_module(SDL2IMAGE REQUIRED SDL2_image>=2.0.0 IMPORTED_TARGET)
 pkg_search_module(PNG REQUIRED libpng IMPORTED_TARGET)
@@ -45,7 +75,6 @@ file(GLOB PINGUS_SOURCES_CXX RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
   src/editor/*.cpp
   src/engine/display/*.cpp
   src/engine/display/delta/*.cpp
-  src/engine/display/opengl/*.cpp
   src/engine/gui/*.cpp
   src/engine/input/*.cpp
   src/engine/resource/*.cpp
@@ -65,19 +94,63 @@ file(GLOB PINGUS_SOURCES_CXX RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
   src/util/*.cpp
   )
 
+if(WITH_OPENGL)
+  file(GLOB PINGUS_OPENGL_SOURCES_CXX RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
+    src/engine/display/opengl/*.cpp)
+  list(APPEND PINGUS_SOURCES_CXX ${PINGUS_OPENGL_SOURCES_CXX})
+endif()
+
+if(NOT WITH_SOUND)
+  list(REMOVE_ITEM PINGUS_SOURCES_CXX src/engine/sound/sound_real.cpp)
+endif()
+
+# platform specific sources picked up by the globs above, added back below
+list(REMOVE_ITEM PINGUS_SOURCES_CXX
+  src/engine/sound/sound_n3ds.cpp
+  src/engine/sound/sound_sdlmixer.cpp)
+
+if(PINGUS_3DS)
+  list(APPEND PINGUS_SOURCES_CXX
+    src/n3ds/n3ds.cpp
+    src/n3ds/n3ds_driver.cpp
+    src/engine/display/n3ds/n3ds_framebuffer.cpp
+    src/engine/sound/sound_n3ds.cpp)
+endif()
+
+if(PINGUS_WIIU)
+  list(APPEND PINGUS_SOURCES_CXX
+    src/wiiu/wiiu.cpp
+    src/wiiu/wiiu_input.cpp
+    src/wiiu/wiiu_driver.cpp
+    src/wiiu/wiiu_gcadapter.cpp
+    src/engine/sound/sound_sdlmixer.cpp)
+endif()
+
+if(PINGUS_VITA)
+  list(APPEND PINGUS_SOURCES_CXX
+    src/vita/vita.cpp
+    src/vita/vita_driver.cpp
+    src/engine/sound/sound_sdlmixer.cpp)
+endif()
+
 function(build_dependencies)
   set(BUILD_TESTS OFF)
   set(TINYGETTEXT_WITH_SDL ON)
+  # pingus does not read JSON, and there is no jsoncpp for the 3DS
+  set(PRIO_USE_JSONCPP OFF CACHE BOOL "Enable support for jsoncpp")
 
   tinycmmc_find_dependency(uitest)
   tinycmmc_find_dependency(tinygettext)
   tinycmmc_find_dependency(argpp)
   tinycmmc_find_dependency(geom)
   tinycmmc_find_dependency(logmich)
+  tinycmmc_find_dependency(sexp)
   tinycmmc_find_dependency(prio)
   tinycmmc_find_dependency(strut)
-  tinycmmc_find_dependency(wstsound)
-  if(WIN32)
+  if(WITH_SOUND)
+    tinycmmc_find_dependency(wstsound)
+  endif()
+  if(WIN32 OR PINGUS_3DS OR PINGUS_WIIU OR PINGUS_VITA)
     add_library(xdgcpp INTERFACE)
   else()
     tinycmmc_find_dependency(xdgcpp)
@@ -89,6 +162,10 @@ build_dependencies()
 add_library(libpingus STATIC ${PINGUS_SOURCES_CXX})
 set_target_properties(libpingus PROPERTIES OUTPUT_NAME pingus)
 target_include_directories(libpingus PUBLIC src/)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/external/argpp/include/argpp/argpp.hpp")
+  # argpp built from external/ only exports include/argpp/, pingus includes <argpp/argpp.hpp>
+  target_include_directories(libpingus PUBLIC external/argpp/include)
+endif()
 target_compile_options(libpingus PRIVATE ${TINYCMMC_WARNINGS_CXX_FLAGS})
 target_compile_definitions(libpingus PUBLIC
   -DPROJECT_VERSION="${PROJECT_VERSION}"
@@ -101,14 +178,31 @@ target_link_libraries(libpingus PUBLIC
   tinygettext
   strut::strut
   xdgcpp
-  wstsound::wstsound
   fmt::fmt
   glm::glm
   PkgConfig::SDL2
   PkgConfig::SDL2IMAGE
   PkgConfig::PNG
-  PkgConfig::SIGCXX
-  OpenGL::GL)
+  PkgConfig::SIGCXX)
+if(WITH_OPENGL)
+  target_compile_definitions(libpingus PUBLIC PINGUS_HAVE_OPENGL)
+  target_link_libraries(libpingus PUBLIC OpenGL::GL)
+endif()
+if(PINGUS_3DS)
+  find_library(CITRO2D_LIBRARY citro2d REQUIRED)
+  find_library(CITRO3D_LIBRARY citro3d REQUIRED)
+  pkg_search_module(XMP REQUIRED libxmp-lite IMPORTED_TARGET)
+  target_link_libraries(libpingus PUBLIC PkgConfig::XMP ${CITRO2D_LIBRARY} ${CITRO3D_LIBRARY} ctru)
+endif()
+if(PINGUS_WIIU OR PINGUS_VITA)
+  pkg_search_module(SDL2MIXER REQUIRED SDL2_mixer IMPORTED_TARGET)
+  target_compile_definitions(libpingus PUBLIC PINGUS_HAVE_SDL_MIXER)
+  target_link_libraries(libpingus PUBLIC PkgConfig::SDL2MIXER)
+endif()
+if(WITH_SOUND)
+  target_compile_definitions(libpingus PUBLIC PINGUS_HAVE_SOUND)
+  target_link_libraries(libpingus PUBLIC wstsound::wstsound)
+endif()
 
 set(PINGUS_MAIN_SOURCES_CXX src/main.cpp)
 if(WIN32)
@@ -120,6 +214,16 @@ add_executable(pingus ${PINGUS_MAIN_SOURCES_CXX})
 set_target_properties(libpingus PROPERTIES OUTPUT_NAME pingus)
 target_compile_options(pingus PRIVATE ${TINYCMMC_WARNINGS_CXX_FLAGS})
 target_link_libraries(pingus libpingus)
+
+if(PINGUS_3DS)
+  include(mk/cmake/Nintendo3DS.cmake)
+endif()
+if(PINGUS_WIIU)
+  include(mk/cmake/WiiU.cmake)
+endif()
+if(PINGUS_VITA)
+  include(mk/cmake/Vita.cmake)
+endif()
 
 file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/data
   DESTINATION ${CMAKE_CURRENT_BINARY_DIR})

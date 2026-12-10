@@ -27,6 +27,12 @@ private:
   SDL_Window* m_window;
   SDL_Renderer* m_renderer;
   std::vector<SDL_Rect> cliprect_stack;
+#if defined(__3DS__) || defined(__WIIU__) || defined(__vita__)
+  /** The game's view of the screen; SDL scales it to the console's screen
+      (3DS top screen 400x240, Wii U 1280x720, PS Vita 960x544) with
+      SDL_RenderSetLogicalSize(). */
+  geom::isize m_logical_size;
+#endif
 
 public:
   SDLFramebuffer();

@@ -53,6 +53,10 @@ public:
   bool is_final_map();
 
   void draw (DrawingContext& gc);
+
+  /** Draws the whole worldmap at gc's origin, without following the
+      pingu (the 3DS shows it whole on the top screen). */
+  void draw_overview(DrawingContext& gc);
   void update (float delta);
 
   /** Enters the level on which the Pingu is currently standing */

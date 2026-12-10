@@ -28,7 +28,12 @@
 #include "pingus/gettext.h"
 #include "pingus/globals.hpp"
 #include "pingus/screens/game_session.hpp"
+#include "pingus/screens/split_screen.hpp"
 #include "pingus/string_format.hpp"
+
+#ifdef __3DS__
+#  include "n3ds/n3ds.hpp"
+#endif
 
 namespace pingus {
 
@@ -40,6 +45,7 @@ private:
   Sprite blackboard;
   std::string time_str;
   std::string description;
+  bool m_split;
 
 public:
   StartScreenComponent(PingusLevel const& plf);
@@ -134,14 +140,51 @@ StartScreenComponent::StartScreenComponent(PingusLevel const& p) :
   background("core/menu/wood"),
   blackboard("core/menu/blackboard"),
   time_str(),
-  description()
+  description(),
+  m_split(false)
 {
+#ifdef __3DS__
+  m_split = n3ds::split_screen_available();
+#endif
   time_str = GameTime::ticks_to_realtime_string(plf.get_time());
 }
 
 void
 StartScreenComponent::draw(DrawingContext& gc)
 {
+  if (m_split)
+  {
+    // one tall blackboard over both screens
+    draw_split_wood(gc, background);
+    draw_split_blackboard(gc, blackboard);
+
+    int const w = gc.get_width();
+    int const h = gc.get_height();
+
+    // top screen: what the level is about
+    gc.print_center(pingus::fonts::chalk_large, Vector2i(w/2, 60), _(plf.get_levelname()));
+    gc.print_left(pingus::fonts::chalk_normal, Vector2i(w/2 - 300, 130), format_description(800 - 200));
+
+    // bottom screen: the numbers (the buttons are GUI components)
+    int const left_x  = w/2 - 160;
+    int const right_x = w/2 + 160;
+    int y = h + 70;
+    gc.print_left (pingus::fonts::chalk_normal, Vector2i(left_x,  y), _("Number of Pingus: "));
+    gc.print_right(pingus::fonts::chalk_normal, Vector2i(right_x, y), strut::to_string(plf.get_number_of_pingus()));
+    gc.print_left (pingus::fonts::chalk_normal, Vector2i(left_x,  (y += 45)), _("Number to Save: "));
+    gc.print_right(pingus::fonts::chalk_normal, Vector2i(right_x, y), strut::to_string(plf.get_number_to_save()));
+    gc.print_left (pingus::fonts::chalk_normal, Vector2i(left_x,  (y += 45)), _("Time: "));
+    gc.print_right(pingus::fonts::chalk_normal, Vector2i(right_x, y), time_str);
+
+    gc.print_center(pingus::fonts::chalk_small, Vector2i(w/2, h + 250), _("Author: ") + plf.get_author());
+
+    if (globals::developer_mode)
+    {
+      gc.print_center(pingus::fonts::chalk_small, Vector2i(w/2, h + 280), plf.get_resname());
+    }
+    return;
+  }
+
   // Paint the background wood panel
   for(int y = 0; y < gc.get_height(); y += background.get_height())
     for(int x = 0; x < gc.get_width(); x += background.get_width())
@@ -205,11 +248,33 @@ StartScreenComponent::format_description(int length)
 StartScreen::StartScreen(PingusLevel const& arg_plf) :
   plf(arg_plf),
   abort_button(),
-  ok_button()
+  ok_button(),
+  m_split(false)
 {
+#ifdef __3DS__
+  m_split = n3ds::split_screen_available();
+#endif
+
   gui_manager->create<StartScreenComponent>(plf);
   ok_button = gui_manager->create<StartScreenOkButton>(this);
   abort_button = gui_manager->create<StartScreenAbortButton>(this);
+  layout_buttons();
+}
+
+void
+StartScreen::layout_buttons()
+{
+  int const w = Display::get_width();
+  int const h = Display::get_height();
+  if (m_split)
+  {
+    // bottom corners of the touch screen
+    abort_button->set_pos(w/2 - 300, h + 330);
+    ok_button   ->set_pos(w/2 + 180, h + 330);
+    return;
+  }
+  abort_button->set_pos(w/2 - 300, h/2 + 200);
+  ok_button   ->set_pos(w/2 + 245, h/2 + 150);
 }
 
 StartScreen::~StartScreen()
@@ -251,9 +316,7 @@ void
 StartScreen::resize(Size const& size_)
 {
   GUIScreen::resize(size_);
-
-  abort_button->set_pos(size.width() /2 - 300, size.height()/2 + 200);
-  ok_button   ->set_pos(size.width()/2 + 245, size.height()/2 + 150);
+  layout_buttons();
 }
 
 } // namespace pingus

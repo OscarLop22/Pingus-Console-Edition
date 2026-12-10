@@ -18,3 +18,7 @@
 /pingus-nice
 /result
 /result-[0-9]
+/3ds-deps/
+/wiiu-deps/
+/build-vita/
+/vita-deps/

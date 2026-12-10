@@ -43,6 +43,9 @@ public:
   void close_screen();
 
   void resize(Size const&) override;
+
+private:
+  void layout_buttons(Size const& size);
 private:
   ResultScreen (ResultScreen const&);
   ResultScreen& operator= (ResultScreen const&);

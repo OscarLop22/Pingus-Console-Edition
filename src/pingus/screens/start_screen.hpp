@@ -44,6 +44,13 @@ public:
   void resize(Size const&) override;
 
 private:
+  void layout_buttons();
+
+  /** 3DS: level name and description on the top screen, the numbers and
+      the buttons on the bottom (touch) screen, the area below the screen. */
+  bool m_split;
+
+private:
   StartScreen (StartScreen const&);
   StartScreen& operator= (StartScreen const&);
 };

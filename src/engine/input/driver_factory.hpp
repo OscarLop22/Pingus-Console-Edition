@@ -49,6 +49,15 @@ public:
 private:
   std::unique_ptr<CoreDriver> m_core_driver;
   std::unique_ptr<SDLDriver> m_sdl_driver;
+#ifdef __WIIU__
+  std::unique_ptr<Driver> m_wiiu_driver;
+#endif
+#ifdef __vita__
+  std::unique_ptr<Driver> m_vita_driver;
+#endif
+#ifdef __3DS__
+  std::unique_ptr<Driver> m_n3ds_driver;
+#endif
 
 public:
   SDLDriverFactory(SDLDriverFactory const&) = delete;

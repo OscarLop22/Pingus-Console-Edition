@@ -50,6 +50,12 @@ private:
   void do_edit();
 
   void create_background(Size const& size);
+  void layout_buttons(Size const& size);
+
+  /** 3DS: logo and copyright on the top screen, the buttons on the
+      bottom (touch) screen, which shows the logical area below the
+      screen (see n3ds::BottomMode::SPLIT). */
+  bool m_split;
 
 public:
   PingusMenu();

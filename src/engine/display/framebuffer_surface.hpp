@@ -36,6 +36,7 @@ class FramebufferSurface
 public:
   FramebufferSurface();
   FramebufferSurface(FramebufferSurfaceImpl* impl);
+  explicit FramebufferSurface(std::shared_ptr<FramebufferSurfaceImpl> impl);
   ~FramebufferSurface();
 
   int  get_width()  const;
@@ -43,6 +44,7 @@ public:
   geom::isize get_size()   const;
 
   FramebufferSurfaceImpl* get_impl() const;
+  std::shared_ptr<FramebufferSurfaceImpl> const& get_shared_impl() const { return impl; }
 
   bool operator==(FramebufferSurface const& other) const;
 

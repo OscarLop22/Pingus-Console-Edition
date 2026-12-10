@@ -1,0 +1,24 @@
+diff --git a/src/parser.cpp b/src/parser.cpp
+index 2399749..e7955f4 100644
+--- a/src/parser.cpp
++++ b/src/parser.cpp
+@@ -22,7 +22,7 @@
+ #include <ostream>
+ #include <stdexcept>
+ 
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__3DS__)
+ #  include <sys/ioctl.h>
+ #endif
+ 
+@@ -35,8 +35,8 @@ constexpr int default_terminal_width = 80;
+ 
+ int get_terminal_width()
+ {
+-#ifdef _WIN32
+-  return 80;
++#if defined(_WIN32) || defined(__3DS__)
++  return default_terminal_width;
+ #else
+   struct winsize w;
+   if (ioctl(0, TIOCGWINSZ, &w) < 0)

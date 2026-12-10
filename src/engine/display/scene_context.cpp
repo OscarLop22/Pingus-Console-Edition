@@ -18,6 +18,10 @@
 
 #include "engine/display/framebuffer.hpp"
 
+#ifdef __3DS__
+#  include "n3ds/n3ds.hpp"
+#endif
+
 namespace pingus {
 
 #if 0
@@ -195,6 +199,23 @@ void
 SceneContextDrawingRequest::render(Framebuffer& fb, geom::irect const& rect)
 {
   sc->render(fb, rect);
+}
+
+WorldSceneDrawingRequest::WorldSceneDrawingRequest(SceneContext* sc_, geom::ipoint const& pos_, float z_)
+  : SceneContextDrawingRequest(sc_, pos_, z_)
+{
+}
+
+void
+WorldSceneDrawingRequest::render(Framebuffer& fb, geom::irect const& rect)
+{
+#ifdef __3DS__
+  n3ds::world_begin();
+  SceneContextDrawingRequest::render(fb, rect);
+  n3ds::world_end();
+#else
+  SceneContextDrawingRequest::render(fb, rect);
+#endif
 }
 
 } // namespace pingus

@@ -71,6 +71,10 @@ public:
   void draw(DrawingContext& dc, float z = 0);
 
   void draw(Sprite const& sprite, geom::ipoint const& pos, float z = 0);
+
+  /** Draws the part src of the sprite's current frame into the rect dst
+      (scaled where the renderer can, see Framebuffer::draw_surface_scaled()). */
+  void draw_region(Sprite const& sprite, geom::irect const& src, geom::irect const& dst, float z = 0);
   void draw(Sprite const& sprite, geom::fpoint const& pos, float z = 0);
 
   /** Fills the screen with a given color, this is different from

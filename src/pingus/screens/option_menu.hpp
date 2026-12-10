@@ -83,6 +83,21 @@ public:
 
   void add_item(std::string const& label, std::unique_ptr<pingus::gui::RectComponent> control);
 
+private:
+  /** Puts a label and its control into a row rect, like add_item(). */
+  static void place_item(Option const& option, Rect const& rect);
+
+  /** 3DS: title on the top screen, the controls on the bottom (touch)
+      screen, i.e. the area below the screen; options that make no sense
+      on the console are hidden. */
+  void layout_split();
+
+  bool m_split;
+  pingus::gui::RectComponent* m_resolution_box;
+  pingus::gui::RectComponent* m_renderer_box;
+
+public:
+
   void resize(Size const&) override;
   void close_screen();
 

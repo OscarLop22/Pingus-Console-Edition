@@ -16,6 +16,8 @@
 
 #include "pingus/screens/story_screen.hpp"
 
+#include <algorithm>
+
 #include <strut/utf8.hpp>
 
 #include "engine/display/display.hpp"
@@ -27,6 +29,11 @@
 #include "pingus/gettext.h"
 #include "pingus/globals.hpp"
 #include "pingus/screens/credits.hpp"
+#include "pingus/screens/split_screen.hpp"
+
+#ifdef __3DS__
+#  include "n3ds/n3ds.hpp"
+#endif
 #include "util/pathname.hpp"
 
 namespace pingus {
@@ -47,6 +54,9 @@ private:
   Sprite page_surface;
   pingus::worldmap::StoryPage  current_page;
   bool m_credits;
+  /** 3DS: title and picture on the top screen, the text on the bottom
+      (touch) screen, the area below the screen. */
+  bool m_split;
 
 public:
   StoryScreenComponent (pingus::worldmap::WorldmapStory *arg_pages, bool credits);
@@ -70,13 +80,44 @@ class StoryScreenContinueButton : public pingus::gui::SurfaceButton
 private:
   StoryScreenComponent* story_comp;
 public:
+  /** 3DS: drawn at 2x, on the touch screen it then has the size it has on
+      a PC screen. */
+  bool m_big;
+  static constexpr int kBigScale = 2;
+
   StoryScreenContinueButton(StoryScreenComponent* arg_story_comp, int x, int y)
     : pingus::gui::SurfaceButton(x, y,
                          "core/misc/next",
                          "core/misc/next",
                          "core/misc/next_hover"),
-      story_comp(arg_story_comp)
+      story_comp(arg_story_comp),
+      m_big(false)
   {
+#ifdef __3DS__
+    m_big = n3ds::split_screen_available();
+#endif
+  }
+
+  void draw(DrawingContext& gc) override
+  {
+    if (!m_big)
+    {
+      SurfaceButton::draw(gc);
+      return;
+    }
+    Sprite const& sprite = mouse_over ? button_mouse_over_surface : button_surface;
+    int const w = sprite.get_width();
+    int const h = sprite.get_height();
+    gc.draw_region(sprite, Rect(0, 0, w, h),
+                   Rect(x_pos, y_pos, x_pos + w * kBigScale, y_pos + h * kBigScale));
+  }
+
+  bool is_at(int x, int y) override
+  {
+    if (!m_big)
+      return SurfaceButton::is_at(x, y);
+    return x > x_pos && x < x_pos + button_surface.get_width() * kBigScale &&
+           y > y_pos && y < y_pos + button_surface.get_height() * kBigScale;
   }
 
   void on_pointer_enter() override
@@ -154,6 +195,7 @@ StoryScreen::StoryScreen(prio::ReaderMapping const& reader, bool credits) :
                                                              Display::get_width() - 4,
                                                              Display::get_height() - 26);
   }
+  layout_buttons();
 }
 
 StoryScreen::~StoryScreen()
@@ -170,8 +212,12 @@ StoryScreenComponent::StoryScreenComponent (pingus::worldmap::WorldmapStory *arg
   pages(),
   page_surface(),
   current_page(),
-  m_credits(credits)
+  m_credits(credits),
+  m_split(false)
 {
+#ifdef __3DS__
+  m_split = n3ds::split_screen_available();
+#endif
   page_displayed_completly = false;
   time_passed  = 0;
   pages = story->get_pages();
@@ -186,6 +232,37 @@ StoryScreenComponent::StoryScreenComponent (pingus::worldmap::WorldmapStory *arg
 void
 StoryScreenComponent::draw (DrawingContext& gc)
 {
+  if (m_split)
+  {
+    // one tall blackboard over both screens
+    draw_split_wood(gc, background);
+    draw_split_blackboard(gc, blackboard);
+
+    int const w = gc.get_width();
+    int const h = gc.get_height();
+
+    // top screen: the title and the picture, enlarged as far as it fits
+    // inside the blackboard's frame (at most 2x; its texture keeps the full
+    // resolution, see tools/3ds/make-romfs.sh)
+    gc.print_center(pingus::fonts::chalk_large, Vector2i(w/2, 50), story->get_title());
+    float const max_w = 640.0f;  // x 80..720, inside the frame
+    float const max_h = 340.0f;  // y 110..450, below the title
+    float const scale = std::min({ 2.0f,
+                                   max_w / static_cast<float>(std::max(1, page_surface.get_width())),
+                                   max_h / static_cast<float>(std::max(1, page_surface.get_height())) });
+    int const pw = static_cast<int>(static_cast<float>(page_surface.get_width()) * scale);
+    int const ph = static_cast<int>(static_cast<float>(page_surface.get_height()) * scale);
+    int const px = w/2 - pw/2;
+    int const py = 110 + (static_cast<int>(max_h) - ph) / 2;
+    gc.draw_region(page_surface,
+                   Rect(0, 0, page_surface.get_width(), page_surface.get_height()),
+                   Rect(px, py, px + pw, py + ph));
+
+    // bottom screen: the text (the buttons are GUI components)
+    gc.print_left(pingus::fonts::chalk_normal, Vector2i(w/2 - 280, h + 50), display_text);
+    return;
+  }
+
   // Paint the background wood panel
   for(int y = 0; y < gc.get_height(); y += background.get_height())
     for(int x = 0; x < gc.get_width(); x += background.get_width())
@@ -288,6 +365,27 @@ void
 StoryScreen::resize(Size const& size_)
 {
   GUIScreen::resize(size_);
+  layout_buttons();
+}
+
+void
+StoryScreen::layout_buttons()
+{
+  bool split = false;
+#ifdef __3DS__
+  split = n3ds::split_screen_available();
+#endif
+
+  if (split)
+  {
+    // bottom-right corner of the touch screen (the area below the screen);
+    // the continue button is drawn at 2x there
+    continue_button->set_pos(size.width()/2 + 320 - 20 - 63 * 2,
+                             2 * size.height() - 40 - 25 * 2);
+    if (skip_button)
+      skip_button->set_pos(size.width()/2 + 310, size.height() + 30);
+    return;
+  }
 
   continue_button->set_pos(size.width()/2 + 220 + 40,
                            size.height()/2 + 180 +32);

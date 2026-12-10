@@ -34,9 +34,10 @@ private:
   bool focus;
   bool mouse_over;
   bool visible;
+  bool world_component;
 
 public:
-  Component() : parent(), focus(false), mouse_over(false), visible(true) { }
+  Component() : parent(), focus(false), mouse_over(false), visible(true), world_component(false) { }
   virtual ~Component() {}
 
   virtual void set_focus(bool val) { focus = val; }
@@ -49,6 +50,12 @@ public:
   virtual void show() { visible = true; }
 
   virtual bool is_visible() const { return visible; }
+
+  /** The component shows the game world (the playfield), as opposed to
+      HUD: on the 3DS, with the cursor on the zoomed touch screen, only
+      world components can be pointed at and clicked. */
+  void set_world_component(bool v) { world_component = v; }
+  bool is_world_component() const { return world_component; }
 
   virtual void draw (DrawingContext& gc) =0;
   virtual void update (float delta) { }

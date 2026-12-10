@@ -51,6 +51,15 @@ private:
 
   Vector2i mouse_pos;
 
+  /** mouse_pos is a real pointer position (a pointer event was seen) */
+  bool m_have_mouse_pos;
+
+  /** The screen that was last told where the pointer is. A new screen only
+      learns the pointer position from pointer events, which drivers only
+      send when the pointer moves; until then it assumes (0,0), and the
+      playfield's edge scrolling moves the view to the top left. */
+  std::weak_ptr<Screen> m_pointer_screen;
+
   bool record_input;
   bool playback_input;
 

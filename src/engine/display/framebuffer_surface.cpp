@@ -28,6 +28,11 @@ FramebufferSurface::FramebufferSurface(FramebufferSurfaceImpl* impl_) :
 {
 }
 
+FramebufferSurface::FramebufferSurface(std::shared_ptr<FramebufferSurfaceImpl> impl_) :
+  impl(std::move(impl_))
+{
+}
+
 FramebufferSurface::~FramebufferSurface()
 {
 }
