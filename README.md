@@ -66,8 +66,8 @@ The controls can be changed without rebuilding: copy `data/controller/n3ds.scm`,
 The dependencies of Pingus are git submodules:
 
 ```sh
-git clone https://github.com/OscarLop22/Console-Edition.git
-cd Console-Edition
+git clone https://github.com/OscarLop22/Pingus-Console-Edition.git
+cd Pingus-Console-Edition
 git submodule update --init
 ```
 
